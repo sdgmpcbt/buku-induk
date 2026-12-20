@@ -1,6 +1,9 @@
-# Buku Induk Siswa v2.0 — SD Global Mandiri Patrol
+# Buku Induk Siswa v2.1 — SD Global Mandiri Patrol (Final Lengkap)
 
-Pembaruan fitur lanjutan:
-- **Edit Data & Mutasi Siswa** (status Aktif / Lulus / Mutasi Keluar + Nomor Ijazah)
-- **Impor Massal CSV (Dapodik)** dengan validasi NISN/NIK dan pencegahan duplikasi
-- **Cetak Buku Klaper** (`klaper.html`) urut abjad A–Z format F4/Folio
+Semua fitur telah ditambahkan:
+- Input & penyimpanan **Nilai Rapor Kurikulum Merdeka (Kelas I–VI)** otomatis
+- Slot **Pas Foto 3x4 dari tautan Google Drive** (`foto_url`)
+- **Cetak Massal 1 Angkatan** (`batch.html`)
+- **Hapus Data dengan Konfirmasi Ganda (`HAPUS`)**
+- Halaman **Riwayat Aktivitas / Audit Trail** (`log.html`)
+- Edit/Mutasi, Impor CSV Dapodik, dan Cetak Buku Klaper (`klaper.html`)

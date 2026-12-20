@@ -1,0 +1,18 @@
+---
+layout: default
+title: Cetak Massal Buku Induk
+---
+
+<div class="no-print flex justify-between items-center mb-4">
+  <a href="index.html" class="text-sm font-medium text-indigo-700 hover:underline">&larr; Kembali ke Daftar Siswa</a>
+  <div class="flex items-center gap-3">
+    <span class="text-xs text-slate-600">Angkatan: <strong id="batch-angkatan">-</strong></span>
+    <button onclick="window.print()" class="bg-purple-800 hover:bg-purple-900 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow">
+      Cetak Semua Siswa (F4)
+    </button>
+  </div>
+</div>
+
+<div id="batch-container" class="space-y-8">
+  <div class="bg-white p-8 rounded-xl border border-slate-200 text-center text-sm text-slate-500">Menyusun seluruh lembar Buku Induk untuk pencetakan massal...</div>
+</div>
