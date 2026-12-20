@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#312e81">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="{{ '/manifest.json' | relative_url }}">
   <title>{% if page.title %}{{ page.title }} — {% endif %}{{ site.title }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{{ '/assets/css/print.css' | relative_url }}">
@@ -19,8 +23,8 @@
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center font-bold text-lg">GM</div>
         <div>
-          <h1 class="font-bold text-sm sm:text-base leading-tight">{{ site.school_name }}</h1>
-          <p class="text-[11px] text-indigo-200 leading-tight">Buku Induk Register Peserta Didik v2.1</p>
+          <h1 class="font-bold text-sm sm:text-base leading-tight" id="hdr-school-name">{{ site.school_name }}</h1>
+          <p class="text-[11px] text-indigo-200 leading-tight">Buku Induk Register Peserta Didik v2.2</p>
         </div>
       </div>
       <div class="flex items-center gap-2 sm:gap-3" id="nav-actions" style="display:none;">

@@ -1,14 +1,25 @@
 /**
- * Buku Induk Siswa SD Global Mandiri Patrol — Frontend Controller v2.1
- * Fitur Lengkap: Auth Server-Side, CRUD + Delete Konfirmasi Ganda, Edit/Mutasi,
- * Input Nilai Rapor Otomatis (Kls 1-6), Pas Foto Google Drive, Impor CSV,
- * Cetak Buku Klaper, Batch Print 1 Angkatan, dan Log Aktivitas.
+ * Buku Induk Siswa SD Global Mandiri Patrol — Frontend Controller v2.2
+ * Fitur Baru v2.2:
+ * - Kehadiran (S/I/A) & Catatan Prestasi/Ekstrakurikuler per Kelas (I-VI)
+ * - Identitas Sekolah & Tanda Tangan Kepala Sekolah Otomatis (dari tab PENGATURAN)
+ * - Pencarian Lintas Angkatan (Arsip Alumni) & Dropdown Angkatan Dinamis
+ * - Backup Spreadsheet 1-Klik ke Google Drive & PWA Manifest
  */
 
 const SESSION_KEY = "bi_gmp_session";
 let idleTimer = null;
 let allStudents = [];
 let parsedImportRows = [];
+let schoolProfile = {
+  nama_sekolah: "",
+  yayasan: "",
+  alamat_sekolah: "",
+  npsn: "",
+  kepala_sekolah: "",
+  nip_kepsek: "",
+  kota_surat: "Patrol"
+};
 
 const MAPEL_LIST = [
   { key: "pabp", label: "Pendidikan Agama & Budi Pekerti" },
@@ -35,9 +46,7 @@ function getSession() {
   try {
     const raw = sessionStorage.getItem(SESSION_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
-  }
+  } catch (e) { return null; }
 }
 
 function setSession(data) {
@@ -82,6 +91,24 @@ function formatDrivePhotoUrl(url) {
   return s;
 }
 
+function formatTanggalIndo(dateObj) {
+  const bulan = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+  return `${dateObj.getDate()} ${bulan[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
+}
+
+function getEffectiveSchoolConfig() {
+  const cfg = window.APP_CONFIG;
+  return {
+    schoolName: schoolProfile.nama_sekolah || cfg.schoolName,
+    foundation: schoolProfile.yayasan || cfg.foundation,
+    address: schoolProfile.alamat_sekolah || cfg.address,
+    npsn: schoolProfile.npsn || cfg.npsn,
+    kepalaSekolah: schoolProfile.kepala_sekolah || "( ___________________________ )",
+    nipKepsek: schoolProfile.nip_kepsek ? "NIP/NIY. " + schoolProfile.nip_kepsek : "NIP/NIY. ____________________",
+    kotaSurat: schoolProfile.kota_surat || "Patrol"
+  };
+}
+
 function jsonpRequest(params) {
   return new Promise((resolve, reject) => {
     const cbName = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
@@ -101,14 +128,8 @@ function jsonpRequest(params) {
       if (script.parentNode) script.parentNode.removeChild(script);
     }
 
-    window[cbName] = (res) => {
-      cleanup();
-      resolve(res);
-    };
-    script.onerror = () => {
-      cleanup();
-      reject(new Error("Gagal terhubung ke server Google Apps Script."));
-    };
+    window[cbName] = (res) => { cleanup(); resolve(res); };
+    script.onerror = () => { cleanup(); reject(new Error("Gagal terhubung ke server Google Apps Script.")); };
     script.src = url.toString();
     document.body.appendChild(script);
   });
@@ -149,6 +170,35 @@ async function handleLogin(e) {
   }
 }
 
+async function loadSchoolProfile() {
+  const session = getSession();
+  if (!session) return;
+  try {
+    const res = await jsonpRequest({ action: "get_settings", pin: session.pin });
+    if (res && res.ok && res.data) {
+      schoolProfile = Object.assign(schoolProfile, res.data);
+      const hdr = document.getElementById("hdr-school-name");
+      if (hdr && schoolProfile.nama_sekolah) hdr.textContent = schoolProfile.nama_sekolah;
+    }
+  } catch (e) {}
+}
+
+async function loadAngkatanList() {
+  const session = getSession();
+  const sel = document.getElementById("filter-angkatan");
+  if (!sel || !session) return;
+  try {
+    const res = await jsonpRequest({ action: "list_angkatan", pin: session.pin });
+    if (res && res.ok && Array.isArray(res.data) && res.data.length) {
+      const currentVal = sel.value;
+      const opts = res.data.map(a => `<option value="${a}">Angkatan ${a}</option>`).join("");
+      sel.innerHTML = opts + '<option value="ALL">Semua Angkatan (Arsip Alumni)</option>';
+      if (currentVal && (res.data.includes(currentVal) || currentVal === "ALL")) sel.value = currentVal;
+      else sel.value = res.data[0];
+    }
+  } catch (e) {}
+}
+
 async function initDashboard() {
   const session = getSession();
   const loginView = document.getElementById("login-view");
@@ -171,11 +221,12 @@ async function initDashboard() {
   if (roleBadge) roleBadge.textContent = "Akses: " + session.role;
 
   const isAdmin = session.role === "ADMIN";
-  const btnAdd = document.getElementById("btn-add-student");
-  const btnImport = document.getElementById("btn-import-csv");
-  if (btnAdd) btnAdd.style.display = isAdmin ? "inline-flex" : "none";
-  if (btnImport) btnImport.style.display = isAdmin ? "inline-flex" : "none";
+  ["btn-add-student", "btn-import-csv", "btn-settings", "btn-backup"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = isAdmin ? "inline-flex" : "none";
+  });
 
+  await Promise.all([loadSchoolProfile(), loadAngkatanList()]);
   await loadStudents();
 }
 
@@ -186,10 +237,11 @@ async function loadStudents() {
   if (statusEl) statusEl.classList.remove("hidden");
 
   try {
-    const res = await jsonpRequest({ action: "list", pin: session.pin, angkatan: angkatanFilter });
+    const action = angkatanFilter === "ALL" ? "list_all" : "list";
+    const res = await jsonpRequest({ action, pin: session.pin, angkatan: angkatanFilter });
     if (res && res.ok) {
       allStudents = res.data || [];
-      renderStudentTable(allStudents);
+      filterStudents();
       updateStats(allStudents);
     } else {
       showToast(res.message || "Gagal memuat data.", "error");
@@ -218,7 +270,7 @@ function filterStudents() {
   const q = (document.getElementById("search-input")?.value || "").toLowerCase();
   const st = document.getElementById("filter-status")?.value || "";
   const filtered = allStudents.filter(s => {
-    const matchQ = !q || (s.nama || "").toLowerCase().includes(q) || String(s.nisn || "").includes(q) || String(s.nis || "").includes(q);
+    const matchQ = !q || (s.nama || "").toLowerCase().includes(q) || String(s.nisn || "").includes(q) || String(s.nis || "").includes(q) || String(s.angkatan || "").includes(q);
     const matchSt = !st || (s.status || "Aktif") === st;
     return matchQ && matchSt;
   });
@@ -227,11 +279,13 @@ function filterStudents() {
 
 function openKlaperPage() {
   const angkatan = document.getElementById("filter-angkatan")?.value || "2026";
+  if (angkatan === "ALL") return showToast("Pilih satu angkatan tertentu untuk mencetak Buku Klaper.", "error");
   window.location.href = "klaper.html?angkatan=" + encodeURIComponent(angkatan);
 }
 
 function openBatchPrintPage() {
   const angkatan = document.getElementById("filter-angkatan")?.value || "2026";
+  if (angkatan === "ALL") return showToast("Pilih satu angkatan tertentu untuk Cetak Massal.", "error");
   window.location.href = "batch.html?angkatan=" + encodeURIComponent(angkatan);
 }
 
@@ -240,17 +294,20 @@ function renderStudentTable(list) {
   if (!tbody) return;
   const session = getSession();
   const isAdmin = session && session.role === "ADMIN";
+  const isAll = document.getElementById("filter-angkatan")?.value === "ALL";
 
   if (!list.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Belum ada data siswa pada filter ini.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = list.map((s, idx) => `
+  tbody.innerHTML = list.map((s, idx) => {
+    const ang = s.angkatan || "2026";
+    return `
     <tr class="hover:bg-slate-50 border-b border-slate-100">
-      <td class="px-4 py-3 text-sm text-slate-500">${s.no_urut || idx + 1}</td>
+      <td class="px-4 py-3 text-sm text-slate-500">${isAll ? idx + 1 : (s.no_urut || idx + 1)}</td>
       <td class="px-4 py-3 text-sm font-medium text-slate-900">
-        <div>${s.nama || "-"}</div>
+        <div>${s.nama || "-"} ${isAll ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">${ang}</span>` : ""}</div>
         <div class="text-xs text-slate-500">NIK: ${maskNumber(s.nik, 6)}</div>
       </td>
       <td class="px-4 py-3 text-sm text-slate-600">${s.nis || "-"} / ${s.nisn || "-"}</td>
@@ -265,16 +322,87 @@ function renderStudentTable(list) {
       <td class="px-4 py-3 text-right text-sm whitespace-nowrap space-x-1">
         ${isAdmin ? `
           <button onclick="openNilaiModal('${String(s.nisn).replace(/'/g, "")}', '${String(s.nama || "").replace(/'/g, "")}')" class="text-emerald-700 hover:text-emerald-900 font-medium text-xs bg-emerald-50 hover:bg-emerald-100 px-2 py-1.5 rounded-lg transition">Nilai</button>
-          <button onclick="openEditModal('${String(s.nisn).replace(/'/g, "")}')" class="text-amber-700 hover:text-amber-900 font-medium text-xs bg-amber-50 hover:bg-amber-100 px-2 py-1.5 rounded-lg transition">Edit</button>
-          <button onclick="openDeleteModal('${String(s.nisn).replace(/'/g, "")}', '${String(s.nama || "").replace(/'/g, "")}')" class="text-rose-700 hover:text-rose-900 font-medium text-xs bg-rose-50 hover:bg-rose-100 px-2 py-1.5 rounded-lg transition">Hapus</button>
+          <button onclick="openEditModal('${String(s.nisn).replace(/'/g, "")}', '${ang}')" class="text-amber-700 hover:text-amber-900 font-medium text-xs bg-amber-50 hover:bg-amber-100 px-2 py-1.5 rounded-lg transition">Edit</button>
+          <button onclick="openDeleteModal('${String(s.nisn).replace(/'/g, "")}', '${String(s.nama || "").replace(/'/g, "")}', '${ang}')" class="text-rose-700 hover:text-rose-900 font-medium text-xs bg-rose-50 hover:bg-rose-100 px-2 py-1.5 rounded-lg transition">Hapus</button>
         ` : ""}
-        <a href="detail.html?nisn=${encodeURIComponent(s.nisn)}&angkatan=${encodeURIComponent(s.angkatan || document.getElementById('filter-angkatan')?.value || '2026')}"
+        <a href="detail.html?nisn=${encodeURIComponent(s.nisn)}&angkatan=${encodeURIComponent(ang)}"
            class="text-indigo-700 hover:text-indigo-900 font-medium text-xs bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg transition">
           Buka / Cetak
         </a>
       </td>
-    </tr>
-  `).join("");
+    </tr>`;
+  }).join("");
+}
+
+// Modal Pengaturan Identitas Sekolah & Kepsek
+function openSettingsModal() {
+  const f = document.getElementById("form-settings");
+  f.nama_sekolah.value = schoolProfile.nama_sekolah || window.APP_CONFIG.schoolName;
+  f.yayasan.value = schoolProfile.yayasan || window.APP_CONFIG.foundation;
+  f.alamat_sekolah.value = schoolProfile.alamat_sekolah || window.APP_CONFIG.address;
+  f.npsn.value = schoolProfile.npsn || window.APP_CONFIG.npsn;
+  f.kepala_sekolah.value = schoolProfile.kepala_sekolah || "";
+  f.nip_kepsek.value = schoolProfile.nip_kepsek || "";
+  f.kota_surat.value = schoolProfile.kota_surat || "Patrol";
+  document.getElementById("modal-settings").classList.remove("hidden");
+}
+function closeSettingsModal() { document.getElementById("modal-settings").classList.add("hidden"); }
+
+async function handleSaveSettings(e) {
+  e.preventDefault();
+  const session = getSession();
+  const f = e.target;
+  const settings = {
+    nama_sekolah: f.nama_sekolah.value.trim(),
+    yayasan: f.yayasan.value.trim(),
+    alamat_sekolah: f.alamat_sekolah.value.trim(),
+    npsn: f.npsn.value.trim(),
+    kepala_sekolah: f.kepala_sekolah.value.trim(),
+    nip_kepsek: f.nip_kepsek.value.trim(),
+    kota_surat: f.kota_surat.value.trim() || "Patrol"
+  };
+
+  try {
+    const res = await fetch(window.APP_CONFIG.apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "save_settings", pin: session.pin, settings })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      schoolProfile = Object.assign(schoolProfile, settings);
+      const hdr = document.getElementById("hdr-school-name");
+      if (hdr) hdr.textContent = settings.nama_sekolah;
+      showToast("Pengaturan identitas sekolah & Kepsek berhasil disimpan!", "success");
+      closeSettingsModal();
+    } else {
+      showToast(data.message || "Gagal menyimpan pengaturan.", "error");
+    }
+  } catch (err) {
+    showToast("Error saat menyimpan pengaturan: " + err.message, "error");
+  }
+}
+
+// Backup 1-Klik ke Google Drive
+async function triggerBackup() {
+  const session = getSession();
+  if (!confirm("Buat salinan cadangan (backup) seluruh database Buku Induk ke Google Drive sekarang?")) return;
+  showToast("Membuat salinan backup di Google Drive...", "info");
+  try {
+    const res = await fetch(window.APP_CONFIG.apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "backup", pin: session.pin })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      showToast(data.message, "success");
+    } else {
+      showToast(data.message || "Gagal membuat backup.", "error");
+    }
+  } catch (err) {
+    showToast("Error backup: " + err.message, "error");
+  }
 }
 
 // Modal Tambah Siswa
@@ -322,6 +450,7 @@ async function handleSaveStudent(e) {
       showToast("Data siswa berhasil disimpan!", "success");
       form.reset();
       closeAddModal();
+      await loadAngkatanList();
       loadStudents();
     } else {
       showToast(data.message || "Gagal menyimpan data.", "error");
@@ -332,12 +461,12 @@ async function handleSaveStudent(e) {
 }
 
 // Modal Edit & Mutasi Siswa
-function openEditModal(nisn) {
-  const s = allStudents.find(item => String(item.nisn) === String(nisn));
+function openEditModal(nisn, angkatan) {
+  const s = allStudents.find(item => String(item.nisn) === String(nisn) && (!angkatan || String(item.angkatan) === String(angkatan)));
   if (!s) return showToast("Data siswa tidak ditemukan.", "error");
 
   const form = document.getElementById("form-edit-student");
-  form.angkatan.value = s.angkatan || document.getElementById("filter-angkatan")?.value || "2026";
+  form.angkatan.value = s.angkatan || "2026";
   form.nisn_lama.value = s.nisn || "";
   form.nis.value = s.nis || "";
   form.nisn.value = s.nisn || "";
@@ -412,9 +541,9 @@ async function handleUpdateStudent(e) {
 }
 
 // Modal Hapus Konfirmasi Ganda
-function openDeleteModal(nisn, nama) {
+function openDeleteModal(nisn, nama, angkatan) {
   document.getElementById("del-nisn").value = nisn;
-  document.getElementById("del-angkatan").value = document.getElementById("filter-angkatan")?.value || "2026";
+  document.getElementById("del-angkatan").value = angkatan || document.getElementById("filter-angkatan")?.value || "2026";
   document.getElementById("del-student-name").textContent = nama + " (NISN: " + nisn + ")";
   document.getElementById("del-confirm-input").value = "";
   document.getElementById("modal-delete").classList.remove("hidden");
@@ -424,9 +553,7 @@ function closeDeleteModal() { document.getElementById("modal-delete").classList.
 async function handleConfirmDelete(e) {
   e.preventDefault();
   const confirmText = document.getElementById("del-confirm-input").value.trim();
-  if (confirmText !== "HAPUS") {
-    return showToast("Ketik kata HAPUS dengan huruf besar untuk mengonfirmasi.", "error");
-  }
+  if (confirmText !== "HAPUS") return showToast("Ketik kata HAPUS dengan huruf besar untuk mengonfirmasi.", "error");
   const session = getSession();
   const nisn = document.getElementById("del-nisn").value;
   const angkatan = document.getElementById("del-angkatan").value;
@@ -450,13 +577,15 @@ async function handleConfirmDelete(e) {
   }
 }
 
-// Modal Input Nilai Rapor (Kelas 1 - 6)
+// Modal Input Nilai Rapor, Kehadiran (S/I/A), & Prestasi
 async function openNilaiModal(nisn, nama) {
   const session = getSession();
   document.getElementById("nilai-nisn").value = nisn;
   document.getElementById("nilai-student-name").textContent = nama + " (NISN: " + nisn + ")";
   const tbody = document.getElementById("nilai-tbody");
-  tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-xs text-slate-500">Memuat nilai rapor...</td></tr>';
+  const absenBody = document.getElementById("absen-tbody");
+  const prestasiEl = document.getElementById("prestasi-input");
+  tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-xs text-slate-500">Memuat data nilai &amp; kehadiran...</td></tr>';
   document.getElementById("modal-nilai").classList.remove("hidden");
 
   let existing = {};
@@ -470,10 +599,27 @@ async function openNilaiModal(nisn, nama) {
       <td class="px-2 py-1.5 text-xs font-medium text-slate-800">${m.label}</td>
       ${[1,2,3,4,5,6].map(k => {
         const val = (existing[m.key] && existing[m.key][k] !== undefined) ? existing[m.key][k] : "";
-        return `<td class="px-1 py-1"><input type="number" min="0" max="100" data-mapel="${m.key}" data-kelas="${k}" value="${val}" class="w-14 text-center border border-slate-300 rounded px-1 py-1 text-xs"></td>`;
+        return `<td class="px-1 py-1"><input type="number" min="0" max="100" data-mapel="${m.key}" data-kelas="${k}" value="${val}" class="w-12 sm:w-14 text-center border border-slate-300 rounded px-1 py-1 text-xs"></td>`;
       }).join("")}
     </tr>
   `).join("");
+
+  const absen = existing._kehadiran || {};
+  absenBody.innerHTML = [
+    { key: "sakit", label: "Sakit (hari)" },
+    { key: "izin", label: "Izin (hari)" },
+    { key: "alpa", label: "Tanpa Keterangan / Alpa (hari)" }
+  ].map(a => `
+    <tr class="border-b border-slate-100">
+      <td class="px-2 py-1.5 text-xs font-medium text-slate-800">${a.label}</td>
+      ${[1,2,3,4,5,6].map(k => {
+        const val = (absen[a.key] && absen[a.key][k] !== undefined) ? absen[a.key][k] : "";
+        return `<td class="px-1 py-1"><input type="number" min="0" data-absen="${a.key}" data-kelas="${k}" value="${val}" class="w-12 sm:w-14 text-center border border-slate-300 rounded px-1 py-1 text-xs"></td>`;
+      }).join("")}
+    </tr>
+  `).join("");
+
+  if (prestasiEl) prestasiEl.value = existing._prestasi || "";
 }
 function closeNilaiModal() { document.getElementById("modal-nilai").classList.add("hidden"); }
 
@@ -489,6 +635,16 @@ async function handleSaveNilai(e) {
     nilaiObj[m][k] = inp.value.trim();
   });
 
+  const kehadiranObj = {};
+  document.querySelectorAll("#absen-tbody input[data-absen]").forEach(inp => {
+    const a = inp.getAttribute("data-absen");
+    const k = inp.getAttribute("data-kelas");
+    if (!kehadiranObj[a]) kehadiranObj[a] = {};
+    kehadiranObj[a][k] = inp.value.trim();
+  });
+  nilaiObj._kehadiran = kehadiranObj;
+  nilaiObj._prestasi = (document.getElementById("prestasi-input")?.value || "").trim();
+
   try {
     const res = await fetch(window.APP_CONFIG.apiUrl, {
       method: "POST",
@@ -497,13 +653,13 @@ async function handleSaveNilai(e) {
     });
     const data = await res.json();
     if (data.ok) {
-      showToast("Nilai rapor berhasil disimpan!", "success");
+      showToast("Nilai, kehadiran & prestasi berhasil disimpan!", "success");
       closeNilaiModal();
     } else {
-      showToast(data.message || "Gagal menyimpan nilai.", "error");
+      showToast(data.message || "Gagal menyimpan data.", "error");
     }
   } catch (err) {
-    showToast("Error saat menyimpan nilai: " + err.message, "error");
+    showToast("Error saat menyimpan: " + err.message, "error");
   }
 }
 
@@ -538,11 +694,8 @@ function parseCSVLine(line) {
     if (ch === '"') {
       if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
       else inQuotes = !inQuotes;
-    } else if (ch === ',' && !inQuotes) {
-      res.push(cur.trim()); cur = "";
-    } else {
-      cur += ch;
-    }
+    } else if (ch === ',' && !inQuotes) { res.push(cur.trim()); cur = ""; }
+    else cur += ch;
   }
   res.push(cur.trim());
   return res;
@@ -570,7 +723,8 @@ function handleCSVFileSelect(e) {
       headers.forEach((h, idx) => { obj[h] = cols[idx] || ""; });
       if (obj.nisn && obj.nama) parsedImportRows.push(obj);
     }
-    preview.textContent = `Ditemukan ${parsedImportRows.length} baris data siap diimpor ke Angkatan ${document.getElementById("filter-angkatan")?.value || "2026"}.`;
+    const ang = document.getElementById("filter-angkatan")?.value;
+    preview.textContent = `Ditemukan ${parsedImportRows.length} baris data siap diimpor (Angkatan default: ${ang && ang !== "ALL" ? ang : "2026"}).`;
     btn.disabled = parsedImportRows.length === 0;
   };
   reader.readAsText(file, "UTF-8");
@@ -578,7 +732,8 @@ function handleCSVFileSelect(e) {
 
 async function handleConfirmImport() {
   const session = getSession();
-  const angkatanDefault = document.getElementById("filter-angkatan")?.value || "2026";
+  const angVal = document.getElementById("filter-angkatan")?.value;
+  const angkatanDefault = angVal && angVal !== "ALL" ? angVal : "2026";
   const btn = document.getElementById("btn-confirm-import");
   if (!parsedImportRows.length) return;
 
@@ -595,6 +750,7 @@ async function handleConfirmImport() {
     if (data.ok) {
       showToast(data.message, "success");
       closeImportModal();
+      await loadAngkatanList();
       loadStudents();
     } else {
       showToast(data.message || "Gagal mengimpor CSV.", "error");
@@ -623,7 +779,7 @@ function exportCSV() {
 
 // Helper Render Lembar Buku Induk (dipakai detail.html dan batch.html)
 function renderBukuIndukHTML(d, nilaiObj = {}) {
-  const cfg = window.APP_CONFIG;
+  const cfg = getEffectiveSchoolConfig();
   const photoSrc = formatDrivePhotoUrl(d.foto_url);
   const photoHtml = photoSrc
     ? `<img src="${photoSrc}" alt="Foto" class="w-24 h-32 object-cover border border-black">`
@@ -635,6 +791,21 @@ function renderBukuIndukHTML(d, nilaiObj = {}) {
       ${[1,2,3,4,5,6].map(k => `<td class="border px-1 py-1">${(nilaiObj[m.key] && nilaiObj[m.key][k]) || ""}</td>`).join("")}
     </tr>
   `).join("");
+
+  const absen = nilaiObj._kehadiran || {};
+  const absenRows = [
+    { key: "sakit", label: "Sakit" },
+    { key: "izin", label: "Izin" },
+    { key: "alpa", label: "Tanpa Keterangan (Alpa)" }
+  ].map(a => `
+    <tr>
+      <td class="border px-2 py-1 text-left">${a.label}</td>
+      ${[1,2,3,4,5,6].map(k => `<td class="border px-1 py-1">${(absen[a.key] && absen[a.key][k]) || ""}</td>`).join("")}
+    </tr>
+  `).join("");
+
+  const prestasiText = (nilaiObj._prestasi || "").trim() || "-";
+  const tglCetak = formatTanggalIndo(new Date());
 
   return `
   <article class="print-sheet bg-white border border-slate-200 shadow-sm p-8">
@@ -682,8 +853,8 @@ function renderBukuIndukHTML(d, nilaiObj = {}) {
     <div class="page-footer-print">Halaman 1 dari 2 &middot; ${d.nama || ""} &middot; ${cfg.schoolName}</div>
   </article>
   <article class="print-sheet bg-white border border-slate-200 shadow-sm p-8">
-    <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-3">D. Rekapitulasi Perkembangan Nilai Kurikulum Merdeka (Kelas I–VI)</h3>
-    <table class="text-[11px] border border-black mb-6 text-center">
+    <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">D. Rekapitulasi Perkembangan Nilai Kurikulum Merdeka (Kelas I–VI)</h3>
+    <table class="text-[11px] border border-black mb-5 text-center">
       <thead class="bg-slate-50">
         <tr>
           <th rowspan="2" class="border px-2 py-1 text-left">Mata Pelajaran</th>
@@ -699,14 +870,32 @@ function renderBukuIndukHTML(d, nilaiObj = {}) {
       </thead>
       <tbody>${nilaiRows}</tbody>
     </table>
-    <div class="grid grid-cols-2 gap-8 mt-12 text-xs">
+
+    <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">E. Ketidakhadiran (Hari) &amp; Catatan Prestasi / Ekstrakurikuler</h3>
+    <table class="text-[11px] border border-black mb-3 text-center">
+      <thead class="bg-slate-50">
+        <tr>
+          <th class="border px-2 py-1 text-left w-1/3">Ketidakhadiran</th>
+          <th class="border px-2 py-1">Kls 1</th><th class="border px-2 py-1">Kls 2</th>
+          <th class="border px-2 py-1">Kls 3</th><th class="border px-2 py-1">Kls 4</th>
+          <th class="border px-2 py-1">Kls 5</th><th class="border px-2 py-1">Kls 6</th>
+        </tr>
+      </thead>
+      <tbody>${absenRows}</tbody>
+    </table>
+    <div class="border border-black p-2.5 text-[11px] mb-6 min-h-[56px]">
+      <div class="font-bold mb-1">Catatan Prestasi / Penghargaan / Ekstrakurikuler:</div>
+      <div class="whitespace-pre-line">${prestasiText}</div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-8 mt-8 text-xs">
       <div></div>
       <div class="text-center">
-        <div>Patrol, ________________ 20__</div>
+        <div>${cfg.kotaSurat}, ${tglCetak}</div>
         <div class="mt-1">Kepala ${cfg.schoolName}</div>
-        <div class="h-20"></div>
-        <div class="font-bold underline">( ___________________________ )</div>
-        <div>NIP/NIY. ____________________</div>
+        <div class="h-16"></div>
+        <div class="font-bold underline">${cfg.kepalaSekolah}</div>
+        <div>${cfg.nipKepsek}</div>
       </div>
     </div>
     <div class="page-footer-print">Halaman 2 dari 2 &middot; ${d.nama || ""} &middot; ${cfg.schoolName}</div>
@@ -726,19 +915,17 @@ async function initDetailPage() {
   if (!nisn) return;
 
   try {
+    await loadSchoolProfile();
     const [resDetail, resNilai] = await Promise.all([
       jsonpRequest({ action: "detail", pin: session.pin, nisn, angkatan }),
       jsonpRequest({ action: "get_nilai", pin: session.pin, nisn })
     ]);
     if (resDetail && resDetail.ok && resDetail.data) {
-      const container = document.getElementById("detail-container");
-      container.innerHTML = renderBukuIndukHTML(resDetail.data, (resNilai && resNilai.ok && resNilai.data) || {});
+      document.getElementById("detail-container").innerHTML = renderBukuIndukHTML(resDetail.data, (resNilai && resNilai.ok && resNilai.data) || {});
     } else {
       showToast((resDetail && resDetail.message) || "Data siswa tidak ditemukan.", "error");
     }
-  } catch (err) {
-    showToast(err.message, "error");
-  }
+  } catch (err) { showToast(err.message, "error"); }
 }
 
 // Halaman Cetak Massal (Batch Print 1 Angkatan)
@@ -755,6 +942,7 @@ async function initBatchPage() {
   const container = document.getElementById("batch-container");
 
   try {
+    await loadSchoolProfile();
     const [resList, resAllNilai] = await Promise.all([
       jsonpRequest({ action: "list", pin: session.pin, angkatan }),
       jsonpRequest({ action: "list_nilai", pin: session.pin })
@@ -766,9 +954,7 @@ async function initBatchPage() {
       return;
     }
     container.innerHTML = list.map(s => renderBukuIndukHTML(s, nilaiMap[String(s.nisn)] || {})).join("");
-  } catch (err) {
-    showToast(err.message, "error");
-  }
+  } catch (err) { showToast(err.message, "error"); }
 }
 
 // Halaman Buku Klaper
@@ -784,6 +970,17 @@ async function initKlaperPage() {
   if (lbl) lbl.textContent = angkatan;
 
   try {
+    await loadSchoolProfile();
+    const cfg = getEffectiveSchoolConfig();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set("klaper-foundation", cfg.foundation);
+    set("klaper-school-name", cfg.schoolName);
+    set("klaper-address", `${cfg.address} · NPSN: ${cfg.npsn}`);
+    set("klaper-tgl", `${cfg.kotaSurat}, ${formatTanggalIndo(new Date())}`);
+    set("klaper-kepsek-label", `Kepala ${cfg.schoolName}`);
+    set("klaper-kepsek-name", cfg.kepalaSekolah);
+    set("klaper-kepsek-nip", cfg.nipKepsek);
+
     const res = await jsonpRequest({ action: "list", pin: session.pin, angkatan });
     if (res && res.ok) {
       const sorted = (res.data || []).sort((a, b) => (a.nama || "").localeCompare(b.nama || "", "id"));
@@ -804,9 +1001,7 @@ async function initKlaperPage() {
         </tr>
       `).join("");
     }
-  } catch (err) {
-    showToast(err.message, "error");
-  }
+  } catch (err) { showToast(err.message, "error"); }
 }
 
 // Halaman Log Aktivitas
@@ -834,9 +1029,7 @@ async function initLogPage() {
         </tr>
       `).join("");
     }
-  } catch (err) {
-    showToast(err.message, "error");
-  }
+  } catch (err) { showToast(err.message, "error"); }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

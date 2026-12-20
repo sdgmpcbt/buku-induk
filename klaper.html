@@ -13,9 +13,9 @@ title: Cetak Buku Klaper
 <div id="klaper-container">
   <article class="print-sheet bg-white border border-slate-200 shadow-sm p-8">
     <header class="border-b-2 border-black pb-3 mb-5 text-center">
-      <div class="text-xs font-semibold uppercase tracking-wide">{{ site.school_foundation }}</div>
-      <h2 class="text-xl font-bold uppercase">{{ site.school_name }}</h2>
-      <div class="text-xs">{{ site.school_address }} &middot; NPSN: {{ site.school_npsn }}</div>
+      <div id="klaper-foundation" class="text-xs font-semibold uppercase tracking-wide">{{ site.school_foundation }}</div>
+      <h2 id="klaper-school-name" class="text-xl font-bold uppercase">{{ site.school_name }}</h2>
+      <div id="klaper-address" class="text-xs">{{ site.school_address }} &middot; NPSN: {{ site.school_npsn }}</div>
       <div class="mt-2 font-bold text-sm underline uppercase">BUKU KLAPER (INDEKS REGISTER PESERTA DIDIK)</div>
       <div class="text-xs mt-1">Tahun Masuk / Angkatan: <strong id="klaper-angkatan">-</strong></div>
     </header>
@@ -38,11 +38,11 @@ title: Cetak Buku Klaper
     <div class="grid grid-cols-2 gap-8 mt-12 text-xs">
       <div></div>
       <div class="text-center">
-        <div>Patrol, ________________ 20__</div>
-        <div class="mt-1">Kepala {{ site.school_name }}</div>
+        <div id="klaper-tgl">Patrol, ________________ 20__</div>
+        <div id="klaper-kepsek-label" class="mt-1">Kepala {{ site.school_name }}</div>
         <div class="h-16"></div>
-        <div class="font-bold underline">( ___________________________ )</div>
-        <div>NIP/NIY. ____________________</div>
+        <div id="klaper-kepsek-name" class="font-bold underline">( ___________________________ )</div>
+        <div id="klaper-kepsek-nip">NIP/NIY. ____________________</div>
       </div>
     </div>
 
