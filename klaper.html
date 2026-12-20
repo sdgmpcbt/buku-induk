@@ -1,0 +1,51 @@
+---
+layout: default
+title: Cetak Buku Klaper
+---
+
+<div class="no-print flex justify-between items-center mb-4">
+  <a href="index.html" class="text-sm font-medium text-indigo-700 hover:underline">&larr; Kembali ke Daftar Siswa</a>
+  <button onclick="window.print()" class="bg-indigo-900 hover:bg-indigo-800 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow">
+    Cetak Buku Klaper (F4)
+  </button>
+</div>
+
+<div id="klaper-container">
+  <article class="print-sheet bg-white border border-slate-200 shadow-sm p-8">
+    <header class="border-b-2 border-black pb-3 mb-5 text-center">
+      <div class="text-xs font-semibold uppercase tracking-wide">{{ site.school_foundation }}</div>
+      <h2 class="text-xl font-bold uppercase">{{ site.school_name }}</h2>
+      <div class="text-xs">{{ site.school_address }} &middot; NPSN: {{ site.school_npsn }}</div>
+      <div class="mt-2 font-bold text-sm underline uppercase">BUKU KLAPER (INDEKS REGISTER PESERTA DIDIK)</div>
+      <div class="text-xs mt-1">Tahun Masuk / Angkatan: <strong id="klaper-angkatan">-</strong></div>
+    </header>
+
+    <table class="text-xs border border-black w-full">
+      <thead class="bg-slate-100">
+        <tr>
+          <th class="border px-2 py-1.5 w-10 text-center">No</th>
+          <th class="border px-2 py-1.5 text-left">Nama Lengkap Siswa (Urut Abjad A–Z)</th>
+          <th class="border px-2 py-1.5 w-12 text-center">L/P</th>
+          <th class="border px-2 py-1.5 w-24 text-center">NIS</th>
+          <th class="border px-2 py-1.5 w-28 text-center">NISN</th>
+          <th class="border px-2 py-1.5 w-20 text-center">Angkatan</th>
+          <th class="border px-2 py-1.5 w-24 text-center">Status</th>
+        </tr>
+      </thead>
+      <tbody id="klaper-tbody"></tbody>
+    </table>
+
+    <div class="grid grid-cols-2 gap-8 mt-12 text-xs">
+      <div></div>
+      <div class="text-center">
+        <div>Patrol, ________________ 20__</div>
+        <div class="mt-1">Kepala {{ site.school_name }}</div>
+        <div class="h-16"></div>
+        <div class="font-bold underline">( ___________________________ )</div>
+        <div>NIP/NIY. ____________________</div>
+      </div>
+    </div>
+
+    <div class="page-footer-print">Buku Klaper &middot; {{ site.school_name }}</div>
+  </article>
+</div>
