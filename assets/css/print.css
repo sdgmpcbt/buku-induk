@@ -1,0 +1,62 @@
+/* Pengaturan Cetak Resmi Buku Induk SD (F4 / Folio: 215mm x 330mm) */
+@page {
+  size: 215mm 330mm;
+  margin: 0;
+}
+
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 11px !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-sheet {
+    width: 215mm;
+    min-height: 330mm;
+    padding: 15mm 18mm;
+    margin: 0 auto;
+    box-shadow: none !important;
+    border: none !important;
+    page-break-after: always;
+    position: relative;
+  }
+
+  .print-sheet:last-child {
+    page-break-after: auto;
+  }
+
+  .page-footer-print {
+    display: block !important;
+    position: absolute;
+    bottom: 10mm;
+    right: 18mm;
+    font-size: 9px;
+    color: #475569;
+  }
+
+  table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  th, td {
+    border-color: #000000 !important;
+  }
+}
+
+.page-footer-print {
+  display: none;
+}

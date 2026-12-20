@@ -1,0 +1,13 @@
+title: "Buku Induk Siswa — SD Global Mandiri Patrol"
+description: "Sistem Informasi Buku Induk Register Peserta Didik Berbasis Standar Kemendikdasmen"
+baseurl: "/buku-induk-sd" # Sesuaikan jika menggunakan repository subpath, misal "/buku-induk-sd"
+url: ""
+school_name: "SD GLOBAL MANDIRI PATROL"
+school_foundation: "YAYASAN PENDIDIKAN MITRA BUANA PATROL"
+school_address: "Patrol, Indramayu, Jawa Barat"
+school_npsn: "69889012"
+lang: "id"
+markdown: kramdown
+exclude:
+  - backend/
+  - README.md
