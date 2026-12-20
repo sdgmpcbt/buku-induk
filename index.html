@@ -80,6 +80,9 @@ title: Dashboard
         </button>
       </div>
       <div class="flex flex-wrap gap-2">
+        <button id="btn-mapel" onclick="openMapelModal()" class="px-3 py-1.5 text-xs font-medium border border-indigo-300 text-indigo-800 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">
+          Kelola Mapel
+        </button>
         <button id="btn-settings" onclick="openSettingsModal()" class="px-3 py-1.5 text-xs font-medium border border-slate-300 text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg transition">
           Identitas &amp; Kepsek
         </button>
@@ -115,6 +118,47 @@ title: Dashboard
     </table>
   </div>
 </section>
+
+<!-- MODAL KELOLA MATA PELAJARAN (v2.3) -->
+<div id="modal-mapel" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
+    <div class="flex justify-between items-center">
+      <div>
+        <h3 class="text-lg font-bold text-slate-900">Kelola Mata Pelajaran</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Perubahan otomatis diterapkan ke form Nilai, detail.html, dan batch.html.</p>
+      </div>
+      <button onclick="closeMapelModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+      <input id="new-mapel-key" type="text" placeholder="Kode (mis: bsunda)"
+        class="sm:w-36 px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+      <input id="new-mapel-label" type="text" placeholder="Nama Mata Pelajaran (mis: Bahasa Sunda)"
+        class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+      <button type="button" onclick="addMapelItem()"
+        class="px-3.5 py-2 text-xs font-medium bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg transition whitespace-nowrap">
+        + Tambah Mapel
+      </button>
+    </div>
+
+    <div class="border border-slate-200 rounded-lg overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+          <tr>
+            <th class="px-3 py-2 w-28">Kode</th>
+            <th class="px-3 py-2">Nama Mata Pelajaran</th>
+            <th class="px-3 py-2 w-28 text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="mapel-manager-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="flex justify-end pt-1">
+      <button type="button" onclick="closeMapelModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-sm">Tutup</button>
+    </div>
+  </div>
+</div>
 
 <!-- MODAL PENGATURAN IDENTITAS SEKOLAH & KEPALA SEKOLAH -->
 <div id="modal-settings" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
