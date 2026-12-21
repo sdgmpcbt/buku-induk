@@ -1,14 +1,21 @@
 /**
- * Buku Induk Siswa SD Global Mandiri Patrol — Frontend Controller v2.3
- * Fitur Baru v2.3:
- * - Kelola Mata Pelajaran (Tambah / Edit / Hapus) langsung dari dashboard web (tersimpan di tab PENGATURAN)
- * - Sinkron otomatis ke form Nilai Rapor, detail.html, dan batch.html
+ * Buku Induk Siswa SD Global Mandiri Patrol — Frontend Controller v2.4
+ * Fitur Lengkap v2.4:
+ * 1. Penomoran no_urut otomatis rapi saat hapus/pindah siswa
+ * 2. Upload Pas Foto 3x4 langsung ke Google Drive dari modal Tambah/Edit
+ * 3. Backup 1-klik + dukungan Trigger Backup Otomatis di Code.gs
+ * 4. Kop Surat Bergambar (Logo Yayasan kiri & Logo Sekolah kanan)
+ * 5. Pindah Angkatan Siswa aman antar-tab
+ * 6. Nilai Rapor, Kehadiran (S/I/A), & Prestasi PER SEMESTER (S1 & S2, Kelas I–VI)
  */
 
 const SESSION_KEY = "bi_gmp_session";
 let idleTimer = null;
 let allStudents = [];
 let parsedImportRows = [];
+let currentNilaiState = {};
+let activeNilaiSemester = "s1";
+
 let schoolProfile = {
   nama_sekolah: "",
   yayasan: "",
@@ -17,6 +24,8 @@ let schoolProfile = {
   kepala_sekolah: "",
   nip_kepsek: "",
   kota_surat: "Patrol",
+  logo_yayasan_url: "",
+  logo_sekolah_url: "",
   mapel_list: ""
 };
 
@@ -37,12 +46,8 @@ function applyMapelFromProfile() {
   if (!schoolProfile.mapel_list) return;
   try {
     const parsed = JSON.parse(schoolProfile.mapel_list);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      MAPEL_LIST = parsed;
-    }
-  } catch (e) {
-    console.warn("Gagal membaca mapel_list, menggunakan default.", e);
-  }
+    if (Array.isArray(parsed) && parsed.length > 0) MAPEL_LIST = parsed;
+  } catch (e) {}
 }
 
 function showToast(msg, type = "info") {
@@ -118,7 +123,9 @@ function getEffectiveSchoolConfig() {
     npsn: schoolProfile.npsn || cfg.npsn,
     kepalaSekolah: schoolProfile.kepala_sekolah || "( ___________________________ )",
     nipKepsek: schoolProfile.nip_kepsek ? "NIP/NIY. " + schoolProfile.nip_kepsek : "NIP/NIY. ____________________",
-    kotaSurat: schoolProfile.kota_surat || "Patrol"
+    kotaSurat: schoolProfile.kota_surat || "Patrol",
+    logoYayasan: formatDrivePhotoUrl(schoolProfile.logo_yayasan_url),
+    logoSekolah: formatDrivePhotoUrl(schoolProfile.logo_sekolah_url)
   };
 }
 
@@ -348,9 +355,98 @@ function renderStudentTable(list) {
   }).join("");
 }
 
-// =========================================================================
-// MODAL KELOLA MATA PELAJARAN (v2.3)
-// =========================================================================
+// === FITUR UPLOAD PAS FOTO LANGSUNG KE GOOGLE DRIVE ===
+async function handlePhotoUpload(e, targetInputId, statusElId) {
+  const file = e.target.files[0];
+  const statusEl = document.getElementById(statusElId);
+  const targetInput = document.getElementById(targetInputId);
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    showToast("File harus berupa gambar (JPG/PNG).", "error");
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    showToast("Ukuran foto maksimal 2 MB.", "error");
+    return;
+  }
+
+  if (statusEl) statusEl.textContent = "Mengunggah foto ke Google Drive...";
+  const session = getSession();
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const base64Data = reader.result.split(",")[1];
+      const res = await fetch(window.APP_CONFIG.apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "upload_photo",
+          pin: session.pin,
+          filename: file.name,
+          mimeType: file.type,
+          base64: base64Data
+        })
+      });
+      const data = await res.json();
+      if (data.ok && data.url) {
+        if (targetInput) targetInput.value = data.url;
+        if (statusEl) statusEl.textContent = "Berhasil diunggah ke Google Drive!";
+        showToast("Pas foto berhasil diunggah!", "success");
+      } else {
+        if (statusEl) statusEl.textContent = "Gagal: " + (data.message || "Error");
+        showToast(data.message || "Gagal mengunggah foto.", "error");
+      }
+    } catch (err) {
+      if (statusEl) statusEl.textContent = "Gagal koneksi: " + err.message;
+      showToast("Error upload: " + err.message, "error");
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+// === FITUR PINDAH ANGKATAN AMAN ===
+async function openMoveAngkatanPrompt() {
+  const form = document.getElementById("form-edit-student");
+  const fromAngkatan = form.angkatan.value.trim();
+  const nisn = form.nisn_lama.value.trim();
+  const nama = form.nama.value.trim();
+
+  const toAngkatan = prompt(`Pindahkan siswa "${nama}" dari Angkatan ${fromAngkatan} ke Angkatan mana? (Masukkan 4 digit tahun, mis: 2025)`);
+  if (!toAngkatan) return;
+  const cleanTo = toAngkatan.replace(/[^0-9]/g, "");
+  if (cleanTo.length !== 4) return showToast("Tahun angkatan tujuan harus 4 digit angka.", "error");
+  if (cleanTo === fromAngkatan) return showToast("Angkatan tujuan sama dengan angkatan saat ini.", "error");
+
+  const session = getSession();
+  try {
+    const res = await fetch(window.APP_CONFIG.apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "move_angkatan",
+        pin: session.pin,
+        nisn,
+        from_angkatan: fromAngkatan,
+        to_angkatan: cleanTo
+      })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      showToast(data.message, "success");
+      closeEditModal();
+      await loadAngkatanList();
+      loadStudents();
+    } else {
+      showToast(data.message || "Gagal memindahkan siswa.", "error");
+    }
+  } catch (err) {
+    showToast("Error pindah angkatan: " + err.message, "error");
+  }
+}
+
+// MODAL KELOLA MATA PELAJARAN
 function openMapelModal() {
   renderMapelManager();
   document.getElementById("modal-mapel").classList.remove("hidden");
@@ -390,7 +486,7 @@ async function addMapelItem() {
   const label = (labelEl?.value || "").trim();
 
   if (!key || !label) return showToast("Kode dan Nama Mata Pelajaran wajib diisi.", "error");
-  if (MAPEL_LIST.some(m => m.key === key)) return showToast(`Kode "${key}" sudah ada. Gunakan kode lain.`, "error");
+  if (MAPEL_LIST.some(m => m.key === key)) return showToast(`Kode "${key}" sudah ada.`, "error");
 
   MAPEL_LIST.push({ key, label });
   keyEl.value = "";
@@ -440,13 +536,15 @@ async function saveMapelListToServer() {
   }
 }
 
-// Modal Pengaturan Identitas Sekolah & Kepsek
+// Modal Pengaturan Identitas, Kop Logo & Kepsek
 function openSettingsModal() {
   const f = document.getElementById("form-settings");
   f.nama_sekolah.value = schoolProfile.nama_sekolah || window.APP_CONFIG.schoolName;
   f.yayasan.value = schoolProfile.yayasan || window.APP_CONFIG.foundation;
   f.alamat_sekolah.value = schoolProfile.alamat_sekolah || window.APP_CONFIG.address;
   f.npsn.value = schoolProfile.npsn || window.APP_CONFIG.npsn;
+  f.logo_yayasan_url.value = schoolProfile.logo_yayasan_url || "";
+  f.logo_sekolah_url.value = schoolProfile.logo_sekolah_url || "";
   f.kepala_sekolah.value = schoolProfile.kepala_sekolah || "";
   f.nip_kepsek.value = schoolProfile.nip_kepsek || "";
   f.kota_surat.value = schoolProfile.kota_surat || "Patrol";
@@ -463,6 +561,8 @@ async function handleSaveSettings(e) {
     yayasan: f.yayasan.value.trim(),
     alamat_sekolah: f.alamat_sekolah.value.trim(),
     npsn: f.npsn.value.trim(),
+    logo_yayasan_url: f.logo_yayasan_url.value.trim(),
+    logo_sekolah_url: f.logo_sekolah_url.value.trim(),
     kepala_sekolah: f.kepala_sekolah.value.trim(),
     nip_kepsek: f.nip_kepsek.value.trim(),
     kota_surat: f.kota_surat.value.trim() || "Patrol"
@@ -479,7 +579,7 @@ async function handleSaveSettings(e) {
       schoolProfile = Object.assign(schoolProfile, settings);
       const hdr = document.getElementById("hdr-school-name");
       if (hdr) hdr.textContent = settings.nama_sekolah;
-      showToast("Pengaturan identitas sekolah & Kepsek berhasil disimpan!", "success");
+      showToast("Pengaturan identitas sekolah, logo & Kepsek disimpan!", "success");
       closeSettingsModal();
     } else {
       showToast(data.message || "Gagal menyimpan pengaturan.", "error");
@@ -501,18 +601,19 @@ async function triggerBackup() {
       body: JSON.stringify({ action: "backup", pin: session.pin })
     });
     const data = await res.json();
-    if (data.ok) {
-      showToast(data.message, "success");
-    } else {
-      showToast(data.message || "Gagal membuat backup.", "error");
-    }
+    if (data.ok) showToast(data.message, "success");
+    else showToast(data.message || "Gagal membuat backup.", "error");
   } catch (err) {
     showToast("Error backup: " + err.message, "error");
   }
 }
 
 // Modal Tambah Siswa
-function openAddModal() { document.getElementById("modal-add").classList.remove("hidden"); }
+function openAddModal() {
+  const st = document.getElementById("add-foto-status");
+  if (st) st.textContent = "";
+  document.getElementById("modal-add").classList.remove("hidden");
+}
 function closeAddModal() { document.getElementById("modal-add").classList.add("hidden"); }
 
 async function handleSaveStudent(e) {
@@ -590,6 +691,8 @@ function openEditModal(nisn, angkatan) {
   form.foto_url.value = s.foto_url || "";
   form.status.value = s.status || "Aktif";
   form.catatan_mutasi.value = s.catatan_mutasi || "";
+  const st = document.getElementById("edit-foto-status");
+  if (st) st.textContent = "";
 
   document.getElementById("modal-edit").classList.remove("hidden");
 }
@@ -672,7 +775,7 @@ async function handleConfirmDelete(e) {
     });
     const data = await res.json();
     if (data.ok) {
-      showToast("Data siswa berhasil dihapus dari register.", "success");
+      showToast("Data siswa dihapus & no_urut dirapikan.", "success");
       closeDeleteModal();
       loadStudents();
     } else {
@@ -683,34 +786,72 @@ async function handleConfirmDelete(e) {
   }
 }
 
-// Modal Input Nilai Rapor, Kehadiran (S/I/A), & Prestasi
-async function openNilaiModal(nisn, nama) {
-  const session = getSession();
-  document.getElementById("nilai-nisn").value = nisn;
-  document.getElementById("nilai-student-name").textContent = nama + " (NISN: " + nisn + ")";
+// === MODAL NILAI, KEHADIRAN & PRESTASI PER SEMESTER (v2.4) ===
+function normalizeNilaiSemester(raw) {
+  if (!raw || typeof raw !== "object") return { s1: {}, s2: {} };
+  if (raw.s1 || raw.s2) {
+    return {
+      s1: raw.s1 || {},
+      s2: raw.s2 || {}
+    };
+  }
+  // Kompatibilitas mundur: data lama (v2.3) otomatis dibaca sebagai Semester 1
+  return { s1: raw, s2: {} };
+}
+
+function captureActiveSemesterToState() {
+  const semObj = currentNilaiState[activeNilaiSemester] || {};
+  document.querySelectorAll("#nilai-tbody input[data-mapel]").forEach(inp => {
+    const m = inp.getAttribute("data-mapel");
+    const k = inp.getAttribute("data-kelas");
+    if (!semObj[m]) semObj[m] = {};
+    semObj[m][k] = inp.value.trim();
+  });
+  const absenObj = {};
+  document.querySelectorAll("#absen-tbody input[data-absen]").forEach(inp => {
+    const a = inp.getAttribute("data-absen");
+    const k = inp.getAttribute("data-kelas");
+    if (!absenObj[a]) absenObj[a] = {};
+    absenObj[a][k] = inp.value.trim();
+  });
+  semObj._kehadiran = absenObj;
+  semObj._prestasi = (document.getElementById("prestasi-input")?.value || "").trim();
+  currentNilaiState[activeNilaiSemester] = semObj;
+}
+
+function renderSemesterInputs() {
+  const semData = currentNilaiState[activeNilaiSemester] || {};
+  const label = activeNilaiSemester === "s1" ? "Semester 1 (Ganjil)" : "Semester 2 (Genap)";
+
+  const t1 = document.getElementById("tab-sem-1");
+  const t2 = document.getElementById("tab-sem-2");
+  if (t1 && t2) {
+    if (activeNilaiSemester === "s1") {
+      t1.className = "px-3 py-1.5 bg-indigo-900 text-white transition";
+      t2.className = "px-3 py-1.5 bg-white text-slate-700 hover:bg-slate-50 transition";
+    } else {
+      t2.className = "px-3 py-1.5 bg-indigo-900 text-white transition";
+      t1.className = "px-3 py-1.5 bg-white text-slate-700 hover:bg-slate-50 transition";
+    }
+  }
+  ["lbl-sem-aktif-1", "lbl-sem-aktif-2", "lbl-sem-aktif-3"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = label;
+  });
+
   const tbody = document.getElementById("nilai-tbody");
-  const absenBody = document.getElementById("absen-tbody");
-  const prestasiEl = document.getElementById("prestasi-input");
-  tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-xs text-slate-500">Memuat data nilai &amp; kehadiran...</td></tr>';
-  document.getElementById("modal-nilai").classList.remove("hidden");
-
-  let existing = {};
-  try {
-    const res = await jsonpRequest({ action: "get_nilai", pin: session.pin, nisn });
-    if (res && res.ok && res.data) existing = res.data;
-  } catch (e) {}
-
   tbody.innerHTML = MAPEL_LIST.map(m => `
     <tr class="border-b border-slate-100">
       <td class="px-2 py-1.5 text-xs font-medium text-slate-800">${m.label}</td>
       ${[1,2,3,4,5,6].map(k => {
-        const val = (existing[m.key] && existing[m.key][k] !== undefined) ? existing[m.key][k] : "";
+        const val = (semData[m.key] && semData[m.key][k] !== undefined) ? semData[m.key][k] : "";
         return `<td class="px-1 py-1"><input type="number" min="0" max="100" data-mapel="${m.key}" data-kelas="${k}" value="${val}" class="w-12 sm:w-14 text-center border border-slate-300 rounded px-1 py-1 text-xs"></td>`;
       }).join("")}
     </tr>
   `).join("");
 
-  const absen = existing._kehadiran || {};
+  const absen = semData._kehadiran || {};
+  const absenBody = document.getElementById("absen-tbody");
   absenBody.innerHTML = [
     { key: "sakit", label: "Sakit (hari)" },
     { key: "izin", label: "Izin (hari)" },
@@ -725,41 +866,52 @@ async function openNilaiModal(nisn, nama) {
     </tr>
   `).join("");
 
-  if (prestasiEl) prestasiEl.value = existing._prestasi || "";
+  const prestasiEl = document.getElementById("prestasi-input");
+  if (prestasiEl) prestasiEl.value = semData._prestasi || "";
+}
+
+function switchNilaiSemester(sem) {
+  if (sem === activeNilaiSemester) return;
+  captureActiveSemesterToState();
+  activeNilaiSemester = sem;
+  renderSemesterInputs();
+}
+
+async function openNilaiModal(nisn, nama) {
+  const session = getSession();
+  document.getElementById("nilai-nisn").value = nisn;
+  document.getElementById("nilai-student-name").textContent = nama + " (NISN: " + nisn + ")";
+  const tbody = document.getElementById("nilai-tbody");
+  tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-xs text-slate-500">Memuat data nilai &amp; kehadiran...</td></tr>';
+  document.getElementById("modal-nilai").classList.remove("hidden");
+
+  let existing = {};
+  try {
+    const res = await jsonpRequest({ action: "get_nilai", pin: session.pin, nisn });
+    if (res && res.ok && res.data) existing = res.data;
+  } catch (e) {}
+
+  currentNilaiState = normalizeNilaiSemester(existing);
+  activeNilaiSemester = "s1";
+  renderSemesterInputs();
 }
 function closeNilaiModal() { document.getElementById("modal-nilai").classList.add("hidden"); }
 
 async function handleSaveNilai(e) {
   e.preventDefault();
+  captureActiveSemesterToState();
   const session = getSession();
   const nisn = document.getElementById("nilai-nisn").value;
-  const nilaiObj = {};
-  document.querySelectorAll("#nilai-tbody input[data-mapel]").forEach(inp => {
-    const m = inp.getAttribute("data-mapel");
-    const k = inp.getAttribute("data-kelas");
-    if (!nilaiObj[m]) nilaiObj[m] = {};
-    nilaiObj[m][k] = inp.value.trim();
-  });
-
-  const kehadiranObj = {};
-  document.querySelectorAll("#absen-tbody input[data-absen]").forEach(inp => {
-    const a = inp.getAttribute("data-absen");
-    const k = inp.getAttribute("data-kelas");
-    if (!kehadiranObj[a]) kehadiranObj[a] = {};
-    kehadiranObj[a][k] = inp.value.trim();
-  });
-  nilaiObj._kehadiran = kehadiranObj;
-  nilaiObj._prestasi = (document.getElementById("prestasi-input")?.value || "").trim();
 
   try {
     const res = await fetch(window.APP_CONFIG.apiUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "save_nilai", pin: session.pin, nisn, nilai: nilaiObj })
+      body: JSON.stringify({ action: "save_nilai", pin: session.pin, nisn, nilai: currentNilaiState })
     });
     const data = await res.json();
     if (data.ok) {
-      showToast("Nilai, kehadiran & prestasi berhasil disimpan!", "success");
+      showToast("Nilai, kehadiran & prestasi (S1 & S2) berhasil disimpan!", "success");
       closeNilaiModal();
     } else {
       showToast(data.message || "Gagal menyimpan data.", "error");
@@ -883,9 +1035,32 @@ function exportCSV() {
   link.click();
 }
 
-// Helper Render Lembar Buku Induk (dipakai detail.html dan batch.html)
-function renderBukuIndukHTML(d, nilaiObj = {}) {
+// Helper Render Kop Surat dengan Logo Yayasan & Sekolah
+function renderKopSuratHTML(subTitle) {
   const cfg = getEffectiveSchoolConfig();
+  const logoLeft = cfg.logoYayasan ? `<img src="${cfg.logoYayasan}" alt="Logo Yayasan" class="kop-logo">` : "";
+  const logoRight = cfg.logoSekolah ? `<img src="${cfg.logoSekolah}" alt="Logo Sekolah" class="kop-logo">` : "";
+  return `
+    <header class="border-b-2 border-black pb-3 mb-5 flex items-center justify-between gap-4">
+      <div class="w-16 flex-shrink-0 flex justify-start">${logoLeft}</div>
+      <div class="text-center flex-1">
+        <div class="text-xs font-semibold uppercase tracking-wide">${cfg.foundation}</div>
+        <h2 class="text-xl font-bold uppercase">${cfg.schoolName}</h2>
+        <div class="text-xs">${cfg.address} &middot; NPSN: ${cfg.npsn}</div>
+        <div class="mt-1 font-bold text-sm underline uppercase">${subTitle}</div>
+      </div>
+      <div class="w-16 flex-shrink-0 flex justify-end">${logoRight}</div>
+    </header>
+  `;
+}
+
+// Helper Render Lembar Buku Induk (Per Semester S1 & S2, Kelas I–VI)
+function renderBukuIndukHTML(d, rawNilai = {}) {
+  const cfg = getEffectiveSchoolConfig();
+  const sem = normalizeNilaiSemester(rawNilai);
+  const s1 = sem.s1 || {};
+  const s2 = sem.s2 || {};
+
   const photoSrc = formatDrivePhotoUrl(d.foto_url);
   const photoHtml = photoSrc
     ? `<img src="${photoSrc}" alt="Foto" class="w-24 h-32 object-cover border border-black">`
@@ -893,34 +1068,37 @@ function renderBukuIndukHTML(d, nilaiObj = {}) {
 
   const nilaiRows = MAPEL_LIST.map(m => `
     <tr>
-      <td class="border px-2 py-1.5 text-left">${m.label}</td>
-      ${[1,2,3,4,5,6].map(k => `<td class="border px-1 py-1">${(nilaiObj[m.key] && nilaiObj[m.key][k]) || ""}</td>`).join("")}
+      <td class="border border-black px-1.5 py-1 text-left">${m.label}</td>
+      ${[1,2,3,4,5,6].map(k => `
+        <td class="border border-black px-1 py-1">${(s1[m.key] && s1[m.key][k]) || ""}</td>
+        <td class="border border-black px-1 py-1">${(s2[m.key] && s2[m.key][k]) || ""}</td>
+      `).join("")}
     </tr>
   `).join("");
 
-  const absen = nilaiObj._kehadiran || {};
+  const a1 = s1._kehadiran || {};
+  const a2 = s2._kehadiran || {};
   const absenRows = [
-    { key: "sakit", label: "Sakit" },
-    { key: "izin", label: "Izin" },
-    { key: "alpa", label: "Tanpa Keterangan (Alpa)" }
+    { key: "sakit", label: "Sakit (hari)" },
+    { key: "izin", label: "Izin (hari)" },
+    { key: "alpa", label: "Alpa (hari)" }
   ].map(a => `
     <tr>
-      <td class="border px-2 py-1 text-left">${a.label}</td>
-      ${[1,2,3,4,5,6].map(k => `<td class="border px-1 py-1">${(absen[a.key] && absen[a.key][k]) || ""}</td>`).join("")}
+      <td class="border border-black px-1.5 py-1 text-left">${a.label}</td>
+      ${[1,2,3,4,5,6].map(k => `
+        <td class="border border-black px-1 py-1">${(a1[a.key] && a1[a.key][k]) || ""}</td>
+        <td class="border border-black px-1 py-1">${(a2[a.key] && a2[a.key][k]) || ""}</td>
+      `).join("")}
     </tr>
   `).join("");
 
-  const prestasiText = (nilaiObj._prestasi || "").trim() || "-";
+  const p1 = (s1._prestasi || "").trim() || "-";
+  const p2 = (s2._prestasi || "").trim() || "-";
   const tglCetak = formatTanggalIndo(new Date());
 
   return `
   <article class="print-sheet bg-white border border-slate-200 shadow-sm p-8">
-    <header class="border-b-2 border-black pb-3 mb-5 text-center">
-      <div class="text-xs font-semibold uppercase tracking-wide">${cfg.foundation}</div>
-      <h2 class="text-xl font-bold uppercase">${cfg.schoolName}</h2>
-      <div class="text-xs">${cfg.address} &middot; NPSN: ${cfg.npsn}</div>
-      <div class="mt-2 font-bold text-sm underline uppercase">LEMBAR BUKU INDUK REGISTER PESERTA DIDIK</div>
-    </header>
+    ${renderKopSuratHTML("LEMBAR BUKU INDUK REGISTER PESERTA DIDIK")}
     <div class="flex justify-between items-start mb-4 text-xs">
       <div class="space-y-1">
         <div><strong>Nomor Induk Siswa (NIS):</strong> ${d.nis || "-"}</div>
@@ -930,71 +1108,85 @@ function renderBukuIndukHTML(d, nilaiObj = {}) {
       ${photoHtml}
     </div>
     <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">A. Keterangan Tentang Diri Peserta Didik</h3>
-    <table class="text-xs mb-4 border border-black">
+    <table class="text-xs mb-4 border border-black w-full border-collapse">
       <tbody>
-        <tr><td class="border px-2 py-1.5 w-1/3">1. Nama Lengkap</td><td class="border px-2 py-1.5 font-semibold">${d.nama || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">2. NIK</td><td class="border px-2 py-1.5">${d.nik || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">3. Jenis Kelamin</td><td class="border px-2 py-1.5">${d.jk || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">4. Tempat, Tanggal Lahir</td><td class="border px-2 py-1.5">${d.tempat_lahir || "-"}, ${d.tanggal_lahir || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">5. Agama</td><td class="border px-2 py-1.5">${d.agama || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">6. Alamat Lengkap</td><td class="border px-2 py-1.5">${d.alamat || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5 w-1/3">1. Nama Lengkap</td><td class="border border-black px-2 py-1.5 font-semibold">${d.nama || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">2. NIK</td><td class="border border-black px-2 py-1.5">${d.nik || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">3. Jenis Kelamin</td><td class="border border-black px-2 py-1.5">${d.jk || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">4. Tempat, Tanggal Lahir</td><td class="border border-black px-2 py-1.5">${d.tempat_lahir || "-"}, ${d.tanggal_lahir || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">5. Agama</td><td class="border border-black px-2 py-1.5">${d.agama || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">6. Alamat Lengkap</td><td class="border border-black px-2 py-1.5">${d.alamat || "-"}</td></tr>
       </tbody>
     </table>
     <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">B. Keterangan Orang Tua / Wali</h3>
-    <table class="text-xs mb-4 border border-black">
+    <table class="text-xs mb-4 border border-black w-full border-collapse">
       <tbody>
-        <tr><td class="border px-2 py-1.5 w-1/3">7. Nama Ayah</td><td class="border px-2 py-1.5">${d.nama_ayah || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">8. Nama Ibu Kandung</td><td class="border px-2 py-1.5">${d.nama_ibu || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">9. No. Telepon / HP Aktif</td><td class="border px-2 py-1.5">${d.telepon || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5 w-1/3">7. Nama Ayah</td><td class="border border-black px-2 py-1.5">${d.nama_ayah || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">8. Nama Ibu Kandung</td><td class="border border-black px-2 py-1.5">${d.nama_ibu || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">9. No. Telepon / HP Aktif</td><td class="border border-black px-2 py-1.5">${d.telepon || "-"}</td></tr>
       </tbody>
     </table>
     <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">C. Keterangan Pendidikan Sebelumnya &amp; Mutasi</h3>
-    <table class="text-xs mb-4 border border-black">
+    <table class="text-xs mb-4 border border-black w-full border-collapse">
       <tbody>
-        <tr><td class="border px-2 py-1.5 w-1/3">10. Tahun Masuk / Angkatan</td><td class="border px-2 py-1.5">${d.angkatan || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">11. Asal TK / PAUD / Sekolah</td><td class="border px-2 py-1.5">${d.asal_sekolah || "-"}</td></tr>
-        <tr><td class="border px-2 py-1.5">12. Catatan Mutasi / Kelulusan (No. Ijazah)</td><td class="border px-2 py-1.5">${d.catatan_mutasi || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5 w-1/3">10. Tahun Masuk / Angkatan</td><td class="border border-black px-2 py-1.5">${d.angkatan || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">11. Asal TK / PAUD / Sekolah</td><td class="border border-black px-2 py-1.5">${d.asal_sekolah || "-"}</td></tr>
+        <tr><td class="border border-black px-2 py-1.5">12. Catatan Mutasi / Kelulusan (No. Ijazah)</td><td class="border border-black px-2 py-1.5">${d.catatan_mutasi || "-"}</td></tr>
       </tbody>
     </table>
     <div class="page-footer-print">Halaman 1 dari 2 &middot; ${d.nama || ""} &middot; ${cfg.schoolName}</div>
   </article>
+
   <article class="print-sheet bg-white border border-slate-200 shadow-sm p-8">
-    <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">D. Rekapitulasi Perkembangan Nilai Kurikulum Merdeka (Kelas I–VI)</h3>
-    <table class="text-[11px] border border-black mb-5 text-center">
+    <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">D. Rekapitulasi Nilai Kurikulum Merdeka Per Semester (Kelas I–VI)</h3>
+    <table class="text-[10px] border border-black mb-4 text-center w-full border-collapse">
       <thead class="bg-slate-50">
         <tr>
-          <th rowspan="2" class="border px-2 py-1 text-left">Mata Pelajaran</th>
-          <th colspan="2" class="border px-1 py-1">Fase A</th>
-          <th colspan="2" class="border px-1 py-1">Fase B</th>
-          <th colspan="2" class="border px-1 py-1">Fase C</th>
+          <th rowspan="2" class="border border-black px-1.5 py-1 text-left">Mata Pelajaran</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 1</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 2</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 3</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 4</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 5</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 6</th>
         </tr>
         <tr>
-          <th class="border px-2 py-1">Kls 1</th><th class="border px-2 py-1">Kls 2</th>
-          <th class="border px-2 py-1">Kls 3</th><th class="border px-2 py-1">Kls 4</th>
-          <th class="border px-2 py-1">Kls 5</th><th class="border px-2 py-1">Kls 6</th>
+          ${[1,2,3,4,5,6].map(() => `<th class="border border-black px-1 py-0.5">S1</th><th class="border border-black px-1 py-0.5">S2</th>`).join("")}
         </tr>
       </thead>
       <tbody>${nilaiRows}</tbody>
     </table>
 
-    <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">E. Ketidakhadiran (Hari) &amp; Catatan Prestasi / Ekstrakurikuler</h3>
-    <table class="text-[11px] border border-black mb-3 text-center">
+    <h3 class="font-bold text-xs uppercase bg-slate-100 px-2 py-1 border border-black mb-2">E. Ketidakhadiran (Hari) &amp; Catatan Prestasi Per Semester</h3>
+    <table class="text-[10px] border border-black mb-3 text-center w-full border-collapse">
       <thead class="bg-slate-50">
         <tr>
-          <th class="border px-2 py-1 text-left w-1/3">Ketidakhadiran</th>
-          <th class="border px-2 py-1">Kls 1</th><th class="border px-2 py-1">Kls 2</th>
-          <th class="border px-2 py-1">Kls 3</th><th class="border px-2 py-1">Kls 4</th>
-          <th class="border px-2 py-1">Kls 5</th><th class="border px-2 py-1">Kls 6</th>
+          <th rowspan="2" class="border border-black px-1.5 py-1 text-left w-1/4">Ketidakhadiran</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 1</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 2</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 3</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 4</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 5</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 6</th>
+        </tr>
+        <tr>
+          ${[1,2,3,4,5,6].map(() => `<th class="border border-black px-1 py-0.5">S1</th><th class="border border-black px-1 py-0.5">S2</th>`).join("")}
         </tr>
       </thead>
       <tbody>${absenRows}</tbody>
     </table>
-    <div class="border border-black p-2.5 text-[11px] mb-6 min-h-[56px]">
-      <div class="font-bold mb-1">Catatan Prestasi / Penghargaan / Ekstrakurikuler:</div>
-      <div class="whitespace-pre-line">${prestasiText}</div>
+    <div class="grid grid-cols-2 gap-3 mb-5 text-[10px]">
+      <div class="border border-black p-2 min-h-[52px]">
+        <div class="font-bold mb-1">Prestasi / Ekstrakurikuler — Semester 1 (Ganjil):</div>
+        <div class="whitespace-pre-line">${p1}</div>
+      </div>
+      <div class="border border-black p-2 min-h-[52px]">
+        <div class="font-bold mb-1">Prestasi / Ekstrakurikuler — Semester 2 (Genap):</div>
+        <div class="whitespace-pre-line">${p2}</div>
+      </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-8 mt-8 text-xs">
+    <div class="grid grid-cols-2 gap-8 mt-6 text-xs">
       <div></div>
       <div class="text-center">
         <div>${cfg.kotaSurat}, ${tglCetak}</div>
@@ -1079,6 +1271,11 @@ async function initKlaperPage() {
     await loadSchoolProfile();
     const cfg = getEffectiveSchoolConfig();
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const logoLeftEl = document.getElementById("klaper-logo-left");
+    const logoRightEl = document.getElementById("klaper-logo-right");
+    if (logoLeftEl && cfg.logoYayasan) logoLeftEl.innerHTML = `<img src="${cfg.logoYayasan}" alt="Logo Yayasan" class="kop-logo">`;
+    if (logoRightEl && cfg.logoSekolah) logoRightEl.innerHTML = `<img src="${cfg.logoSekolah}" alt="Logo Sekolah" class="kop-logo">`;
+
     set("klaper-foundation", cfg.foundation);
     set("klaper-school-name", cfg.schoolName);
     set("klaper-address", `${cfg.address} · NPSN: ${cfg.npsn}`);
@@ -1097,13 +1294,13 @@ async function initKlaperPage() {
       }
       tbody.innerHTML = sorted.map((s, idx) => `
         <tr>
-          <td class="border px-2 py-1 text-center">${idx + 1}</td>
-          <td class="border px-2 py-1 font-medium">${s.nama || "-"}</td>
-          <td class="border px-2 py-1 text-center">${s.jk || "-"}</td>
-          <td class="border px-2 py-1 text-center">${s.nis || "-"}</td>
-          <td class="border px-2 py-1 text-center">${s.nisn || "-"}</td>
-          <td class="border px-2 py-1 text-center">${s.angkatan || angkatan}</td>
-          <td class="border px-2 py-1 text-center">${s.status || "Aktif"}</td>
+          <td class="border border-black px-2 py-1 text-center">${idx + 1}</td>
+          <td class="border border-black px-2 py-1 font-medium">${s.nama || "-"}</td>
+          <td class="border border-black px-2 py-1 text-center">${s.jk || "-"}</td>
+          <td class="border border-black px-2 py-1 text-center">${s.nis || "-"}</td>
+          <td class="border border-black px-2 py-1 text-center">${s.nisn || "-"}</td>
+          <td class="border border-black px-2 py-1 text-center">${s.angkatan || angkatan}</td>
+          <td class="border border-black px-2 py-1 text-center">${s.status || "Aktif"}</td>
         </tr>
       `).join("");
     }

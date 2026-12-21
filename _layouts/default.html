@@ -3,63 +3,52 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#312e81">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="{{ '/manifest.json' | relative_url }}">
-  <title>{% if page.title %}{{ page.title }} — {% endif %}{{ site.title }}</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#312e81">
+  <title>{{ page.title }} — {{ site.school_name }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="{{ '/assets/css/print.css' | relative_url }}">
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-    body { font-family: 'Inter', system-ui, sans-serif; }
-  </style>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script>
+    // Konfigurasi Utama Aplikasi (Ganti apiUrl sesuai URL Web App Google Apps Script Anda)
+    window.APP_CONFIG = {
+      apiUrl: "https://script.google.com/macros/s/AKfycbwgq06NhNSRZk-IQfDqMhNKKtQHtzIkbD62x2Zf_Me_doeTdge3Pph1RjPwG9fEnVw/exec",
+      schoolName: "SD Global Mandiri Patrol",
+      foundation: "Yayasan Pendidikan Mitra Buana Patrol",
+      address: "Jl. Raya Patrol, Kec. Patrol, Kab. Indramayu, Jawa Barat",
+      npsn: "69889012",
+      idleTimeoutMinutes: 15
+    };
+  </script>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
-
-  <!-- Header Navigasi (Disembunyikan saat cetak) -->
-  <header class="no-print bg-indigo-900 text-white shadow-md sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+  <!-- Navbar -->
+  <header class="no-print bg-indigo-900 text-white shadow-sm sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center font-bold text-lg">GM</div>
+        <a href="index.html" class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center font-bold text-sm">GM</a>
         <div>
-          <h1 class="font-bold text-sm sm:text-base leading-tight" id="hdr-school-name">{{ site.school_name }}</h1>
-          <p class="text-[11px] text-indigo-200 leading-tight">Buku Induk Register Peserta Didik v2.2</p>
+          <h1 id="hdr-school-name" class="text-sm font-bold leading-tight">{{ site.school_name }}</h1>
+          <p class="text-[11px] text-indigo-200 leading-tight">Buku Induk Register Peserta Didik &middot; v2.4</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 sm:gap-3" id="nav-actions" style="display:none;">
-        <span id="role-badge" class="hidden sm:inline-flex text-xs px-2.5 py-1 rounded-full bg-indigo-800 border border-indigo-600 text-indigo-100"></span>
-        <button onclick="logoutSession()" class="text-xs sm:text-sm bg-rose-600 hover:bg-rose-700 px-3 py-1.5 rounded-lg font-medium transition">
-          Kunci Layar
+      <div id="nav-actions" style="display:none;" class="items-center gap-2">
+        <span id="role-badge" class="hidden sm:inline-flex text-[11px] bg-indigo-800 border border-indigo-700 px-2.5 py-1 rounded-full">Akses: -</span>
+        <button onclick="logoutSession()" class="px-3 py-1 text-xs font-medium bg-rose-600 hover:bg-rose-700 text-white rounded-lg transition">
+          Kunci / Keluar
         </button>
       </div>
     </div>
   </header>
 
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
     {{ content }}
   </main>
 
-  <footer class="no-print border-t border-slate-200 bg-white py-4 mt-8">
-    <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500">
-      &copy; {{ "now" | date: "%Y" }} {{ site.school_name }} &middot; Tata Kelola Data Pendidikan (UU PDP Compliant)
-    </div>
-  </footer>
-
   <!-- Toast Notification -->
-  <div id="toast" class="no-print fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white bg-slate-800 transition-opacity"></div>
+  <div id="toast" class="no-print hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white bg-slate-800"></div>
 
-  <script>
-    window.APP_CONFIG = {
-      schoolName: "{{ site.school_name }}",
-      foundation: "{{ site.school_foundation }}",
-      address: "{{ site.school_address }}",
-      npsn: "{{ site.school_npsn }}",
-      // GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
-      apiUrl: "https://script.google.com/macros/s/AKfycbwgq06NhNSRZk-IQfDqMhNKKtQHtzIkbD62x2Zf_Me_doeTdge3Pph1RjPwG9fEnVw/exec",
-      idleTimeoutMinutes: 15
-    };
-  </script>
-  <script src="{{ '/assets/js/app.js' | relative_url }}"></script>
+  <script src="assets/js/app.js"></script>
 </body>
 </html>

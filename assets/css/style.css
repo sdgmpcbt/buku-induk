@@ -1,0 +1,55 @@
+/* Gaya Cetak A4 untuk Buku Induk, Cetak Massal & Buku Klaper */
+.print-sheet {
+  max-width: 210mm;
+  margin: 0 auto 24px auto;
+  position: relative;
+}
+
+.kop-logo {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+
+.page-footer-print {
+  margin-top: 16px;
+  font-size: 10px;
+  color: #64748b;
+  text-align: right;
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 4px;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .print-sheet {
+    max-width: 100% !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 8mm 10mm !important;
+    page-break-after: always;
+    break-after: page;
+  }
+  .print-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  @page {
+    size: A4 portrait;
+    margin: 5mm;
+  }
+}
