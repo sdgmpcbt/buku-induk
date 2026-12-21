@@ -1,18 +1,15 @@
 ---
 layout: default
-title: Cetak Massal Buku Induk
+title: Cetak Massal 1 Angkatan
 ---
 
-<div class="no-print flex justify-between items-center mb-4">
-  <a href="index.html" class="text-sm font-medium text-indigo-700 hover:underline">&larr; Kembali ke Daftar Siswa</a>
-  <div class="flex items-center gap-3">
-    <span class="text-xs text-slate-600">Angkatan: <strong id="batch-angkatan">-</strong></span>
-    <button onclick="window.print()" class="bg-purple-800 hover:bg-purple-900 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow">
-      Cetak Semua Siswa (F4)
-    </button>
+<div class="no-print flex flex-wrap items-center justify-between gap-2 mb-4">
+  <div>
+    <a href="index.html" class="px-3 py-1.5 text-xs font-medium border border-slate-300 bg-white rounded-lg hover:bg-slate-50">&larr; Kembali</a>
+    <span class="ml-2 text-xs text-slate-600">Cetak Massal Angkatan: <strong id="batch-angkatan">-</strong></span>
   </div>
+  <button onclick="window.print()" class="px-4 py-1.5 text-xs font-medium bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg">Cetak Semua / PDF</button>
 </div>
-
-<div id="batch-container" class="space-y-8">
-  <div class="bg-white p-8 rounded-xl border border-slate-200 text-center text-sm text-slate-500">Menyusun seluruh lembar Buku Induk untuk pencetakan massal...</div>
+<div id="batch-container">
+  <div class="bg-white p-8 rounded-xl border border-slate-200 text-center text-sm text-slate-500">Memuat seluruh lembar siswa...</div>
 </div>

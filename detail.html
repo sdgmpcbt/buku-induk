@@ -1,15 +1,12 @@
 ---
 layout: default
-title: Lembar Buku Induk
+title: Cetak Buku Induk Siswa
 ---
 
-<div class="no-print flex justify-between items-center mb-4">
-  <a href="index.html" class="text-sm font-medium text-indigo-700 hover:underline">&larr; Kembali ke Daftar Siswa</a>
-  <button onclick="window.print()" class="bg-indigo-900 hover:bg-indigo-800 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow">
-    Cetak Lembar Buku Induk (F4)
-  </button>
+<div class="no-print flex flex-wrap items-center justify-between gap-2 mb-4">
+  <a href="index.html" class="px-3 py-1.5 text-xs font-medium border border-slate-300 bg-white rounded-lg hover:bg-slate-50">&larr; Kembali ke Dashboard</a>
+  <button onclick="window.print()" class="px-4 py-1.5 text-xs font-medium bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg">Cetak / Simpan PDF</button>
 </div>
-
-<div id="detail-container" class="space-y-6">
-  <div class="bg-white p-8 rounded-xl border border-slate-200 text-center text-sm text-slate-500">Memuat lembar Buku Induk, nilai rapor &amp; kehadiran...</div>
+<div id="detail-container">
+  <div class="bg-white p-8 rounded-xl border border-slate-200 text-center text-sm text-slate-500">Memuat lembar Buku Induk...</div>
 </div>
