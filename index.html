@@ -89,8 +89,11 @@ title: Dashboard
         <button id="btn-backup" onclick="triggerBackup()" class="px-3 py-1.5 text-xs font-medium border border-sky-300 text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-lg transition">
           Backup Drive
         </button>
+        <button id="btn-import-nilai" onclick="openImportNilaiModal()" class="px-3 py-1.5 text-xs font-medium border border-teal-300 text-teal-800 bg-teal-50 hover:bg-teal-100 rounded-lg transition">
+          Impor Nilai CSV
+        </button>
         <button id="btn-import-csv" onclick="openImportModal()" class="px-3 py-1.5 text-xs font-medium border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition">
-          Impor CSV
+          Impor Siswa CSV
         </button>
         <button id="btn-add-student" onclick="openAddModal()" class="px-4 py-1.5 text-xs font-medium bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg transition">
           + Tambah Siswa
@@ -119,13 +122,70 @@ title: Dashboard
   </div>
 </section>
 
+<!-- MODAL IMPOR NILAI MASSAL CSV (v2.5) -->
+<div id="modal-import-nilai" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4">
+    <div class="flex justify-between items-center">
+      <div>
+        <h3 class="text-lg font-bold text-slate-900">Impor Nilai, Kehadiran &amp; Prestasi (CSV)</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Nilai dicocokkan berdasarkan NISN tanpa menimpa kelas atau semester lain.</p>
+      </div>
+      <button onclick="closeImportNilaiModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 text-sm">
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Target Kelas</label>
+        <select id="import-nilai-kelas" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-sm">
+          <option value="1">Kelas 1</option>
+          <option value="2">Kelas 2</option>
+          <option value="3">Kelas 3</option>
+          <option value="4">Kelas 4</option>
+          <option value="5">Kelas 5</option>
+          <option value="6">Kelas 6</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Target Semester</label>
+        <select id="import-nilai-semester" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-sm">
+          <option value="s1">Semester 1 (Ganjil)</option>
+          <option value="s2">Semester 2 (Genap)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div class="text-xs text-teal-900">
+        Template otomatis menyesuaikan daftar mapel aktif di menu <strong>Kelola Mapel</strong>.
+      </div>
+      <button type="button" onclick="downloadNilaiCSVTemplate()" class="text-xs font-semibold text-teal-800 hover:underline whitespace-nowrap">
+        &darr; Unduh Template CSV Nilai
+      </button>
+    </div>
+
+    <input id="csv-nilai-file-input" type="file" accept=".csv" onchange="handleNilaiCSVFileSelect(event)"
+      class="w-full text-sm border border-slate-300 rounded-lg p-2 bg-slate-50">
+    <div id="csv-nilai-preview" class="text-xs text-slate-600 bg-slate-100 rounded-lg p-3">
+      Pilih file CSV nilai untuk melihat pratinjau jumlah baris siswa.
+    </div>
+
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" onclick="closeImportNilaiModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
+      <button id="btn-confirm-import-nilai" type="button" disabled onclick="handleConfirmImportNilai()"
+        class="px-4 py-2 bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white rounded-lg text-sm font-medium">
+        Mulai Impor Nilai
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL KELOLA MATA PELAJARAN -->
 <div id="modal-mapel" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
     <div class="flex justify-between items-center">
       <div>
         <h3 class="text-lg font-bold text-slate-900">Kelola Mata Pelajaran</h3>
-        <p class="text-xs text-slate-500 mt-0.5">Perubahan otomatis diterapkan ke form Nilai, detail.html, dan batch.html.</p>
+        <p class="text-xs text-slate-500 mt-0.5">Perubahan otomatis diterapkan ke form Nilai, Template Impor Nilai CSV, detail.html, dan batch.html.</p>
       </div>
       <button onclick="closeMapelModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
     </div>
@@ -280,7 +340,7 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL INPUT NILAI RAPOR, KEHADIRAN & PRESTASI PER SEMESTER (v2.4) -->
+<!-- MODAL INPUT NILAI RAPOR, KEHADIRAN & PRESTASI PER SEMESTER -->
 <div id="modal-nilai" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
     <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-3">
@@ -359,15 +419,15 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL IMPOR MASSAL CSV -->
+<!-- MODAL IMPOR MASSAL CSV SISWA -->
 <div id="modal-import" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
     <div class="flex justify-between items-center">
-      <h3 class="text-lg font-bold text-slate-900">Impor Massal CSV (Dapodik)</h3>
+      <h3 class="text-lg font-bold text-slate-900">Impor Massal Siswa (CSV Dapodik)</h3>
       <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
     </div>
     <p class="text-xs text-slate-600">Unggah file CSV dengan format kolom standar. Sistem otomatis memvalidasi NISN (10 digit), NIK (16 digit), dan melewati data duplikat.</p>
-    <button type="button" onclick="downloadCSVTemplate()" class="text-xs font-medium text-indigo-700 hover:underline">&darr; Unduh Template CSV Standar</button>
+    <button type="button" onclick="downloadCSVTemplate()" class="text-xs font-medium text-indigo-700 hover:underline">&darr; Unduh Template CSV Siswa</button>
     <input id="csv-file-input" type="file" accept=".csv" onchange="handleCSVFileSelect(event)" class="w-full text-sm border border-slate-300 rounded-lg p-2 bg-slate-50">
     <div id="csv-preview" class="text-xs text-slate-600 bg-slate-100 rounded-lg p-3">Pilih file CSV untuk melihat pratinjau jumlah baris.</div>
     <div class="flex justify-end gap-2 pt-2">

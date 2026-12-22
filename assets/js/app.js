@@ -1,18 +1,15 @@
 /**
- * Buku Induk Siswa SD Global Mandiri Patrol — Frontend Controller v2.4
- * Fitur Lengkap v2.4:
- * 1. Penomoran no_urut otomatis rapi saat hapus/pindah siswa
- * 2. Upload Pas Foto 3x4 langsung ke Google Drive dari modal Tambah/Edit
- * 3. Backup 1-klik + dukungan Trigger Backup Otomatis di Code.gs
- * 4. Kop Surat Bergambar (Logo Yayasan kiri & Logo Sekolah kanan)
- * 5. Pindah Angkatan Siswa aman antar-tab
- * 6. Nilai Rapor, Kehadiran (S/I/A), & Prestasi PER SEMESTER (S1 & S2, Kelas I–VI)
+ * Buku Induk Siswa SD Global Mandiri Patrol — Frontend Controller v2.5
+ * Fitur Lengkap v2.5:
+ * - Semua fitur v2.4 (CRUD, Mutasi, Pindah Angkatan, Upload Foto Drive, Kop Logo, Auto-Backup, Nilai/Absen/Prestasi per Semester S1 & S2)
+ * - BARU: Impor Nilai, Kehadiran & Prestasi Massal via CSV (otomatis merge per Kelas & Semester tanpa menimpa data lain)
  */
 
 const SESSION_KEY = "bi_gmp_session";
 let idleTimer = null;
 let allStudents = [];
 let parsedImportRows = [];
+let parsedImportNilaiRows = [];
 let currentNilaiState = {};
 let activeNilaiSemester = "s1";
 
@@ -242,7 +239,7 @@ async function initDashboard() {
   if (roleBadge) roleBadge.textContent = "Akses: " + session.role;
 
   const isAdmin = session.role === "ADMIN";
-  ["btn-add-student", "btn-import-csv", "btn-settings", "btn-mapel", "btn-backup"].forEach(id => {
+  ["btn-add-student", "btn-import-csv", "btn-import-nilai", "btn-settings", "btn-mapel", "btn-backup"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isAdmin ? "inline-flex" : "none";
   });
@@ -362,14 +359,8 @@ async function handlePhotoUpload(e, targetInputId, statusElId) {
   const targetInput = document.getElementById(targetInputId);
   if (!file) return;
 
-  if (!file.type.startsWith("image/")) {
-    showToast("File harus berupa gambar (JPG/PNG).", "error");
-    return;
-  }
-  if (file.size > 2 * 1024 * 1024) {
-    showToast("Ukuran foto maksimal 2 MB.", "error");
-    return;
-  }
+  if (!file.type.startsWith("image/")) return showToast("File harus berupa gambar (JPG/PNG).", "error");
+  if (file.size > 2 * 1024 * 1024) return showToast("Ukuran foto maksimal 2 MB.", "error");
 
   if (statusEl) statusEl.textContent = "Mengunggah foto ke Google Drive...";
   const session = getSession();
@@ -424,13 +415,7 @@ async function openMoveAngkatanPrompt() {
     const res = await fetch(window.APP_CONFIG.apiUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "move_angkatan",
-        pin: session.pin,
-        nisn,
-        from_angkatan: fromAngkatan,
-        to_angkatan: cleanTo
-      })
+      body: JSON.stringify({ action: "move_angkatan", pin: session.pin, nisn, from_angkatan: fromAngkatan, to_angkatan: cleanTo })
     });
     const data = await res.json();
     if (data.ok) {
@@ -446,14 +431,123 @@ async function openMoveAngkatanPrompt() {
   }
 }
 
+// === FITUR IMPOR NILAI, KEHADIRAN & PRESTASI MASSAL CSV (v2.5) ===
+function openImportNilaiModal() {
+  parsedImportNilaiRows = [];
+  const fileEl = document.getElementById("csv-nilai-file-input");
+  if (fileEl) fileEl.value = "";
+  const preview = document.getElementById("csv-nilai-preview");
+  if (preview) preview.textContent = "Pilih file CSV nilai untuk melihat pratinjau jumlah baris siswa.";
+  document.getElementById("btn-confirm-import-nilai").disabled = true;
+  document.getElementById("modal-import-nilai").classList.remove("hidden");
+}
+function closeImportNilaiModal() {
+  document.getElementById("modal-import-nilai").classList.add("hidden");
+}
+
+function downloadNilaiCSVTemplate() {
+  const kelas = document.getElementById("import-nilai-kelas")?.value || "1";
+  const sem = document.getElementById("import-nilai-semester")?.value || "s1";
+  const mapelKeys = MAPEL_LIST.map(m => m.key);
+  const headers = ["nisn", "nama", ...mapelKeys, "sakit", "izin", "alpa", "prestasi"];
+
+  const rows = [headers.join(",")];
+  if (allStudents.length > 0) {
+    allStudents.forEach(s => {
+      const cols = [s.nisn || "", s.nama || "", ...mapelKeys.map(() => ""), "", "", "", ""];
+      rows.push(cols.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(","));
+    });
+  } else {
+    const sample = ["0012345678", "CONTOH NAMA SISWA", ...mapelKeys.map(() => "85"), "1", "0", "0", "Pramuka"];
+    rows.push(sample.map(v => '"' + String(v) + '"').join(","));
+  }
+
+  const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `Template_Nilai_Kelas_${kelas}_${sem.toUpperCase()}.csv`;
+  link.click();
+}
+
+function handleNilaiCSVFileSelect(e) {
+  const file = e.target.files[0];
+  const preview = document.getElementById("csv-nilai-preview");
+  const btn = document.getElementById("btn-confirm-import-nilai");
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const lines = ev.target.result.split(/\r?\n/).filter(l => l.trim().length > 0);
+    if (lines.length < 2) {
+      preview.textContent = "File CSV kosong atau tidak memiliki baris data.";
+      btn.disabled = true;
+      return;
+    }
+    const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase().trim());
+    if (!headers.includes("nisn")) {
+      preview.textContent = "Kolom wajib 'nisn' tidak ditemukan pada baris header CSV.";
+      btn.disabled = true;
+      return;
+    }
+    parsedImportNilaiRows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCSVLine(lines[i]);
+      const obj = {};
+      headers.forEach((h, idx) => { obj[h] = cols[idx] !== undefined ? cols[idx].trim() : ""; });
+      if (obj.nisn) parsedImportNilaiRows.push(obj);
+    }
+    const kelas = document.getElementById("import-nilai-kelas")?.value || "1";
+    const sem = document.getElementById("import-nilai-semester")?.value === "s2" ? "Semester 2 (Genap)" : "Semester 1 (Ganjil)";
+    preview.textContent = `Ditemukan ${parsedImportNilaiRows.length} baris siswa siap diimpor ke Kelas ${kelas} — ${sem}.`;
+    btn.disabled = parsedImportNilaiRows.length === 0;
+  };
+  reader.readAsText(file, "UTF-8");
+}
+
+async function handleConfirmImportNilai() {
+  const session = getSession();
+  const kelas = document.getElementById("import-nilai-kelas")?.value || "1";
+  const semester = document.getElementById("import-nilai-semester")?.value || "s1";
+  const btn = document.getElementById("btn-confirm-import-nilai");
+  if (!parsedImportNilaiRows.length) return;
+
+  btn.disabled = true;
+  btn.textContent = "Mengimpor Nilai...";
+
+  try {
+    const res = await fetch(window.APP_CONFIG.apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "import_nilai",
+        pin: session.pin,
+        kelas,
+        semester,
+        mapel_keys: MAPEL_LIST.map(m => m.key),
+        rows: parsedImportNilaiRows
+      })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      showToast(data.message, "success");
+      closeImportNilaiModal();
+    } else {
+      showToast(data.message || "Gagal mengimpor nilai CSV.", "error");
+    }
+  } catch (err) {
+    showToast("Error saat impor nilai: " + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Mulai Impor Nilai";
+  }
+}
+
 // MODAL KELOLA MATA PELAJARAN
 function openMapelModal() {
   renderMapelManager();
   document.getElementById("modal-mapel").classList.remove("hidden");
 }
-function closeMapelModal() {
-  document.getElementById("modal-mapel").classList.add("hidden");
-}
+function closeMapelModal() { document.getElementById("modal-mapel").classList.add("hidden"); }
 
 function renderMapelManager() {
   const tbody = document.getElementById("mapel-manager-tbody");
@@ -518,11 +612,7 @@ async function saveMapelListToServer() {
     const res = await fetch(window.APP_CONFIG.apiUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "save_settings",
-        pin: session.pin,
-        settings: { mapel_list: mapelJson }
-      })
+      body: JSON.stringify({ action: "save_settings", pin: session.pin, settings: { mapel_list: mapelJson } })
     });
     const data = await res.json();
     if (data.ok) {
@@ -786,16 +876,10 @@ async function handleConfirmDelete(e) {
   }
 }
 
-// === MODAL NILAI, KEHADIRAN & PRESTASI PER SEMESTER (v2.4) ===
+// === MODAL NILAI, KEHADIRAN & PRESTASI PER SEMESTER ===
 function normalizeNilaiSemester(raw) {
   if (!raw || typeof raw !== "object") return { s1: {}, s2: {} };
-  if (raw.s1 || raw.s2) {
-    return {
-      s1: raw.s1 || {},
-      s2: raw.s2 || {}
-    };
-  }
-  // Kompatibilitas mundur: data lama (v2.3) otomatis dibaca sebagai Semester 1
+  if (raw.s1 || raw.s2) return { s1: raw.s1 || {}, s2: raw.s2 || {} };
   return { s1: raw, s2: {} };
 }
 
@@ -921,7 +1005,7 @@ async function handleSaveNilai(e) {
   }
 }
 
-// Modal Impor Massal CSV
+// Modal Impor Massal CSV Siswa
 function openImportModal() {
   parsedImportRows = [];
   const fileEl = document.getElementById("csv-file-input");
