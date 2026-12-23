@@ -1,11 +1,8 @@
 /**
- * Backend Google Apps Script v2.6 — Buku Induk Siswa SD Global Mandiri Patrol
- * Penyempurnaan v2.6:
- * - Kolom ke-20 (extra_json) menyimpan seluruh data tambahan standar Buku Induk fisik
- *   (anak_ke, saudara, kewarganegaraan, bahasa, yatim/piatu, kesehatan, ortu/wali, tgl_masuk, tgl_keluar)
- *   tanpa menggeser indeks 19 kolom lama!
- * - Mendukung pengurutan ulang mata pelajaran (disimpan otomatis di mapel_list).
- * - Mendukung impor nilai massal CSV, upload foto Drive, auto backup, pindah angkatan, renumber no_urut.
+ * Backend Google Apps Script v2.7 — Buku Induk Siswa SD Global Mandiri Patrol
+ * Penyempurnaan v2.7:
+ * - Mengembalikan skipped_details[] pada impor siswa CSV dan impor nilai CSV
+ * - Aksi change_pin untuk mengubah PIN_ADMIN / PIN_VIEWER langsung dari Dashboard
  */
 
 const SHEET_SETTINGS = "PENGATURAN";
@@ -51,29 +48,17 @@ function setupDatabase() {
   }
   const existingKeys = new Set(shSet.getDataRange().getValues().slice(1).map(r => String(r[0]).trim()));
   SCHOOL_SETTING_KEYS.forEach(k => {
-    if (!existingKeys.has(k)) {
-      const ket = k === "mapel_list" ? "Daftar & urutan mata pelajaran dinamis (JSON)" : "Identitas sekolah / Kop Logo / TTD cetak";
-      shSet.appendRow([k, "", ket]);
-    }
+    if (!existingKeys.has(k)) shSet.appendRow([k, "", k === "mapel_list" ? "Daftar & urutan mata pelajaran (JSON)" : "Identitas sekolah"]);
   });
-
   let shLog = ss.getSheetByName(SHEET_LOG);
-  if (!shLog) {
-    shLog = ss.insertSheet(SHEET_LOG);
-    shLog.appendRow(["WAKTU", "ROLE", "AKSI", "NISN", "KETERANGAN"]);
-  }
+  if (!shLog) { shLog = ss.insertSheet(SHEET_LOG); shLog.appendRow(["WAKTU", "ROLE", "AKSI", "NISN", "KETERANGAN"]); }
   let shNilai = ss.getSheetByName(SHEET_NILAI);
-  if (!shNilai) {
-    shNilai = ss.insertSheet(SHEET_NILAI);
-    shNilai.appendRow(["NISN", "NILAI_JSON", "UPDATED_AT"]);
-    shNilai.setFrozenRows(1);
-  }
+  if (!shNilai) { shNilai = ss.insertSheet(SHEET_NILAI); shNilai.appendRow(["NISN", "NILAI_JSON", "UPDATED_AT"]); shNilai.setFrozenRows(1); }
   getOrCreateAngkatanSheet_("2026");
 }
 
 function installAutoBackupTrigger() {
-  const triggers = ScriptApp.getProjectTriggers();
-  triggers.forEach(t => { if (t.getHandlerFunction() === "autoBackupWeekly") ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === "autoBackupWeekly") ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger("autoBackupWeekly").timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(2).create();
 }
 
@@ -105,24 +90,15 @@ function getOrCreateAngkatanSheet_(angkatan) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const name = "ANGKATAN_" + String(angkatan).replace(/[^0-9]/g, "");
   let sh = ss.getSheetByName(name);
-  if (!sh) {
-    sh = ss.insertSheet(name);
-    sh.appendRow(HEADERS);
-    sh.setFrozenRows(1);
-  } else if (sh.getLastColumn() < HEADERS.length) {
-    sh.getRange(1, HEADERS.length).setValue("extra_json");
-  }
+  if (!sh) { sh = ss.insertSheet(name); sh.appendRow(HEADERS); sh.setFrozenRows(1); }
+  else if (sh.getLastColumn() < HEADERS.length) { sh.getRange(1, HEADERS.length).setValue("extra_json"); }
   return sh;
 }
 
 function getOrCreateNilaiSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(SHEET_NILAI);
-  if (!sh) {
-    sh = ss.insertSheet(SHEET_NILAI);
-    sh.appendRow(["NISN", "NILAI_JSON", "UPDATED_AT"]);
-    sh.setFrozenRows(1);
-  }
+  if (!sh) { sh = ss.insertSheet(SHEET_NILAI); sh.appendRow(["NISN", "NILAI_JSON", "UPDATED_AT"]); sh.setFrozenRows(1); }
   return sh;
 }
 
@@ -131,10 +107,7 @@ function getAllAngkatanNames_() {
   const list = [];
   ss.getSheets().forEach(sh => {
     const name = sh.getName();
-    if (name.startsWith("ANGKATAN_")) {
-      const year = name.replace("ANGKATAN_", "");
-      if (year) list.push(year);
-    }
+    if (name.startsWith("ANGKATAN_")) { const y = name.replace("ANGKATAN_", ""); if (y) list.push(y); }
   });
   return list.sort((a, b) => b.localeCompare(a));
 }
@@ -146,8 +119,7 @@ function verifyPin_(pin) {
   if (!sh) return null;
   const rows = sh.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
-    const key = String(rows[i][0]).trim();
-    const val = String(rows[i][1]).trim();
+    const key = String(rows[i][0]).trim(); const val = String(rows[i][1]).trim();
     if (key === "PIN_ADMIN" && val && val !== "GANTI_PIN_ADMIN_DISINI" && pin === val) return "ADMIN";
     if (key === "PIN_VIEWER" && val && val !== "GANTI_PIN_VIEWER_DISINI" && pin === val) return "VIEWER";
   }
@@ -155,8 +127,7 @@ function verifyPin_(pin) {
 }
 
 function logActivity_(role, aksi, nisn, ket) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sh = ss.getSheetByName(SHEET_LOG);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOG);
   if (sh) sh.appendRow([new Date(), role, aksi, nisn, ket]);
 }
 
@@ -178,20 +149,14 @@ function rowToObj_(row) {
     if (h === "extra_json") return;
     obj[h] = (h === "tanggal_lahir" || h === "updated_at") ? formatTanggal_(row[idx]) : (row[idx] !== undefined ? row[idx] : "");
   });
-  const extraRaw = row[19];
-  if (extraRaw) {
-    try {
-      const extra = JSON.parse(String(extraRaw));
-      Object.keys(extra).forEach(k => { obj[k] = extra[k]; });
-    } catch (e) {}
+  if (row[19]) {
+    try { const extra = JSON.parse(String(row[19])); Object.keys(extra).forEach(k => { obj[k] = extra[k]; }); } catch (e) {}
   }
   return obj;
 }
 
 function doGet(e) {
-  const p = e.parameter || {};
-  const action = p.action || "";
-  const callback = p.callback || "";
+  const p = e.parameter || {}; const action = p.action || ""; const callback = p.callback || "";
   const role = verifyPin_(p.pin);
   if (!role) return jsonResponse_({ ok: false, message: "PIN tidak valid atau belum dikonfigurasi." }, callback);
 
@@ -199,9 +164,7 @@ function doGet(e) {
   if (action === "list_angkatan") return jsonResponse_({ ok: true, data: getAllAngkatanNames_() }, callback);
 
   if (action === "get_settings") {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sh = ss.getSheetByName(SHEET_SETTINGS);
-    const out = {};
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS); const out = {};
     if (sh) {
       const rows = sh.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
@@ -213,32 +176,23 @@ function doGet(e) {
   }
 
   if (action === "list") {
-    const sh = getOrCreateAngkatanSheet_(p.angkatan || "2026");
-    const rows = sh.getDataRange().getValues();
-    const data = [];
-    for (let i = 1; i < rows.length; i++) data.push(rowToObj_(rows[i]));
+    const rows = getOrCreateAngkatanSheet_(p.angkatan || "2026").getDataRange().getValues();
+    const data = []; for (let i = 1; i < rows.length; i++) data.push(rowToObj_(rows[i]));
     return jsonResponse_({ ok: true, data: data }, callback);
   }
 
   if (action === "list_all") {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const data = [];
+    const ss = SpreadsheetApp.getActiveSpreadsheet(); const data = [];
     getAllAngkatanNames_().forEach(year => {
-      const sh = ss.getSheetByName("ANGKATAN_" + year);
-      if (!sh) return;
+      const sh = ss.getSheetByName("ANGKATAN_" + year); if (!sh) return;
       const rows = sh.getDataRange().getValues();
-      for (let i = 1; i < rows.length; i++) {
-        const o = rowToObj_(rows[i]);
-        if (!o.angkatan) o.angkatan = year;
-        data.push(o);
-      }
+      for (let i = 1; i < rows.length; i++) { const o = rowToObj_(rows[i]); if (!o.angkatan) o.angkatan = year; data.push(o); }
     });
     return jsonResponse_({ ok: true, data: data }, callback);
   }
 
   if (action === "detail") {
-    const sh = getOrCreateAngkatanSheet_(p.angkatan || "2026");
-    const rows = sh.getDataRange().getValues();
+    const rows = getOrCreateAngkatanSheet_(p.angkatan || "2026").getDataRange().getValues();
     const target = String(p.nisn || "").trim();
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][3]).trim() === target) return jsonResponse_({ ok: true, data: rowToObj_(rows[i]) }, callback);
@@ -247,8 +201,7 @@ function doGet(e) {
   }
 
   if (action === "get_nilai") {
-    const sh = getOrCreateNilaiSheet_();
-    const rows = sh.getDataRange().getValues();
+    const rows = getOrCreateNilaiSheet_().getDataRange().getValues();
     const target = String(p.nisn || "").trim();
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][0]).trim() === target) {
@@ -260,9 +213,7 @@ function doGet(e) {
   }
 
   if (action === "list_nilai") {
-    const sh = getOrCreateNilaiSheet_();
-    const rows = sh.getDataRange().getValues();
-    const map = {};
+    const rows = getOrCreateNilaiSheet_().getDataRange().getValues(); const map = {};
     for (let i = 1; i < rows.length; i++) {
       const nisn = String(rows[i][0]).trim();
       try { map[nisn] = JSON.parse(rows[i][1] || "{}"); } catch (err) { map[nisn] = {}; }
@@ -271,11 +222,9 @@ function doGet(e) {
   }
 
   if (action === "logs") {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sh = ss.getSheetByName(SHEET_LOG);
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOG);
     if (!sh) return jsonResponse_({ ok: true, data: [] }, callback);
-    const rows = sh.getDataRange().getValues();
-    const data = [];
+    const rows = sh.getDataRange().getValues(); const data = [];
     for (let i = Math.max(1, rows.length - 100); i < rows.length; i++) {
       data.push({
         waktu: rows[i][0] instanceof Date ? Utilities.formatDate(rows[i][0], "Asia/Jakarta", "yyyy-MM-dd HH:mm") : String(rows[i][0]),
@@ -297,6 +246,23 @@ function doPost(e) {
     const role = verifyPin_(body.pin);
     if (role !== "ADMIN") return jsonResponse_({ ok: false, message: "Akses ditolak. Hanya ADMIN yang dapat mengubah data." });
 
+    if (body.action === "change_pin") {
+      const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+      const rows = sh.getDataRange().getValues();
+      const mapRow = {};
+      for (let i = 1; i < rows.length; i++) mapRow[String(rows[i][0]).trim()] = i + 1;
+      if (body.new_pin_admin) {
+        if (mapRow["PIN_ADMIN"]) sh.getRange(mapRow["PIN_ADMIN"], 2).setValue(String(body.new_pin_admin).trim());
+        else sh.appendRow(["PIN_ADMIN", String(body.new_pin_admin).trim(), "Hak akses penuh"]);
+      }
+      if (body.new_pin_viewer) {
+        if (mapRow["PIN_VIEWER"]) sh.getRange(mapRow["PIN_VIEWER"], 2).setValue(String(body.new_pin_viewer).trim());
+        else sh.appendRow(["PIN_VIEWER", String(body.new_pin_viewer).trim(), "Hak akses baca saja"]);
+      }
+      logActivity_(role, "UBAH_PIN", "-", "Memperbarui PIN akses dari Dashboard");
+      return jsonResponse_({ ok: true, message: "PIN akses berhasil diperbarui!" });
+    }
+
     if (body.action === "import_nilai") {
       const list = body.rows || [];
       const kelas = String(body.kelas || "1").trim();
@@ -311,10 +277,12 @@ function doPost(e) {
         rowIndexMap[nisn] = i + 1;
         try { dataMap[nisn] = JSON.parse(existingRows[i][1] || "{}"); } catch (err) { dataMap[nisn] = {}; }
       }
-      let updated = 0; const now = new Date();
-      list.forEach(item => {
+      let updated = 0; const skippedDetails = []; const now = new Date();
+      list.forEach((item, idx) => {
         const nisn = String(item.nisn || "").trim();
-        if (!nisn) return;
+        const nama = String(item.nama || "(Tanpa Nama)").trim();
+        if (!nisn) { skippedDetails.push(`Baris ${idx + 2} (${nama}): NISN kosong`); return; }
+        if (!/^\d{10}$/.test(nisn)) { skippedDetails.push(`Baris ${idx + 2} (${nama}): NISN '${nisn}' bukan 10 digit angka`); return; }
         let cur = dataMap[nisn] || {};
         if (!cur.s1 && !cur.s2) cur = { s1: cur, s2: {}, _kenaikan: {} };
         if (!cur[sem]) cur[sem] = {};
@@ -337,8 +305,12 @@ function doPost(e) {
         else { sh.appendRow([nisn, jsonStr, now]); rowIndexMap[nisn] = sh.getLastRow(); }
         dataMap[nisn] = cur; updated++;
       });
-      logActivity_(role, "IMPOR_NILAI_CSV", "-", `Kelas ${kelas} ${sem.toUpperCase()}: ${updated} siswa diperbarui`);
-      return jsonResponse_({ ok: true, message: `Impor nilai selesai: ${updated} siswa diperbarui untuk Kelas ${kelas} (${sem.toUpperCase()}).` });
+      logActivity_(role, "IMPOR_NILAI_CSV", "-", `Kelas ${kelas} ${sem.toUpperCase()}: ${updated} diperbarui, ${skippedDetails.length} dilewati`);
+      return jsonResponse_({
+        ok: true,
+        message: `Impor nilai selesai: ${updated} diperbarui, ${skippedDetails.length} dilewati (Kelas ${kelas} ${sem.toUpperCase()}).`,
+        skipped_details: skippedDetails
+      });
     }
 
     if (body.action === "upload_photo") {
@@ -371,20 +343,16 @@ function doPost(e) {
       }
       foundRow[0] = rowsTo.length; foundRow[1] = toAng; foundRow[18] = new Date();
       while (foundRow.length < HEADERS.length) foundRow.push("");
-      shTo.appendRow(foundRow);
-      shFrom.deleteRow(foundIdx);
+      shTo.appendRow(foundRow); shFrom.deleteRow(foundIdx);
       renumberNoUrut_(shFrom); renumberNoUrut_(shTo);
       logActivity_(role, "PINDAH_ANGKATAN", nisn, "Dari " + fromAng + " ke " + toAng + " (" + foundRow[5] + ")");
       return jsonResponse_({ ok: true, message: "Siswa berhasil dipindahkan ke Angkatan " + toAng + "." });
     }
 
     if (body.action === "save_settings") {
-      const ss = SpreadsheetApp.getActiveSpreadsheet();
-      const sh = ss.getSheetByName(SHEET_SETTINGS);
-      const settings = body.settings || {};
-      const rows = sh.getDataRange().getValues();
-      const mapRow = {};
-      for (let i = 1; i < rows.length; i++) mapRow[String(rows[i][0]).trim()] = i + 1;
+      const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+      const settings = body.settings || {}; const rows = sh.getDataRange().getValues();
+      const mapRow = {}; for (let i = 1; i < rows.length; i++) mapRow[String(rows[i][0]).trim()] = i + 1;
       SCHOOL_SETTING_KEYS.forEach(k => {
         if (settings[k] !== undefined) {
           if (mapRow[k]) sh.getRange(mapRow[k], 2).setValue(String(settings[k]));
@@ -405,13 +373,11 @@ function doPost(e) {
     }
 
     if (body.action === "save") {
-      const nisn = String(body.nisn || "").trim();
-      const nik = String(body.nik || "").trim();
+      const nisn = String(body.nisn || "").trim(); const nik = String(body.nik || "").trim();
       if (!/^\d{10}$/.test(nisn)) return jsonResponse_({ ok: false, message: "NISN wajib 10 digit angka." });
       if (!/^\d{16}$/.test(nik)) return jsonResponse_({ ok: false, message: "NIK wajib 16 digit angka." });
       const angkatan = String(body.angkatan || "2026").trim();
-      const sh = getOrCreateAngkatanSheet_(angkatan);
-      const rows = sh.getDataRange().getValues();
+      const sh = getOrCreateAngkatanSheet_(angkatan); const rows = sh.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
         if (String(rows[i][3]).trim() === nisn) return jsonResponse_({ ok: false, message: "NISN " + nisn + " sudah terdaftar." });
       }
@@ -428,12 +394,10 @@ function doPost(e) {
     if (body.action === "update") {
       const angkatan = String(body.angkatan || "2026").trim();
       const targetNisn = String(body.nisn_lama || body.nisn || "").trim();
-      const nisn = String(body.nisn || "").trim();
-      const nik = String(body.nik || "").trim();
+      const nisn = String(body.nisn || "").trim(); const nik = String(body.nik || "").trim();
       if (!/^\d{10}$/.test(nisn)) return jsonResponse_({ ok: false, message: "NISN wajib 10 digit angka." });
       if (!/^\d{16}$/.test(nik)) return jsonResponse_({ ok: false, message: "NIK wajib 16 digit angka." });
-      const sh = getOrCreateAngkatanSheet_(angkatan);
-      const rows = sh.getDataRange().getValues();
+      const sh = getOrCreateAngkatanSheet_(angkatan); const rows = sh.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
         if (String(rows[i][3]).trim() === targetNisn) {
           sh.getRange(i + 1, 1, 1, HEADERS.length).setValues([[
@@ -452,13 +416,10 @@ function doPost(e) {
     if (body.action === "delete") {
       const angkatan = String(body.angkatan || "2026").trim();
       const targetNisn = String(body.nisn || "").trim();
-      const sh = getOrCreateAngkatanSheet_(angkatan);
-      const rows = sh.getDataRange().getValues();
+      const sh = getOrCreateAngkatanSheet_(angkatan); const rows = sh.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
         if (String(rows[i][3]).trim() === targetNisn) {
-          const nama = rows[i][5];
-          sh.deleteRow(i + 1);
-          renumberNoUrut_(sh);
+          const nama = rows[i][5]; sh.deleteRow(i + 1); renumberNoUrut_(sh);
           logActivity_(role, "HAPUS", targetNisn, "Menghapus permanen & merapikan no_urut: " + nama);
           return jsonResponse_({ ok: true, message: "Data siswa berhasil dihapus." });
         }
@@ -469,8 +430,7 @@ function doPost(e) {
     if (body.action === "save_nilai") {
       const nisn = String(body.nisn || "").trim();
       if (!nisn) return jsonResponse_({ ok: false, message: "NISN kosong." });
-      const sh = getOrCreateNilaiSheet_();
-      const rows = sh.getDataRange().getValues();
+      const sh = getOrCreateNilaiSheet_(); const rows = sh.getDataRange().getValues();
       const jsonStr = JSON.stringify(body.nilai || {});
       for (let i = 1; i < rows.length; i++) {
         if (String(rows[i][0]).trim() === nisn) {
@@ -491,22 +451,29 @@ function doPost(e) {
       const sh = getOrCreateAngkatanSheet_(angkatanDefault);
       const rows = sh.getDataRange().getValues();
       const existingNisn = new Set(rows.slice(1).map(r => String(r[3]).trim()));
-      let added = 0, skipped = 0;
-      list.forEach(item => {
+      let added = 0; const skippedDetails = [];
+      list.forEach((item, idx) => {
         const nisn = String(item.nisn || "").trim();
         const nik = String(item.nik || "").trim();
-        if (!/^\d{10}$/.test(nisn) || !/^\d{16}$/.test(nik) || existingNisn.has(nisn)) { skipped++; return; }
+        const nama = String(item.nama || "(Tanpa Nama)").trim();
+        if (!/^\d{10}$/.test(nisn)) { skippedDetails.push(`Baris ${idx + 2} (${nama}): NISN '${nisn}' bukan 10 digit angka`); return; }
+        if (!/^\d{16}$/.test(nik)) { skippedDetails.push(`Baris ${idx + 2} (${nama}): NIK '${nik}' bukan 16 digit angka`); return; }
+        if (existingNisn.has(nisn)) { skippedDetails.push(`Baris ${idx + 2} (${nama}): NISN '${nisn}' duplikat (sudah ada)`); return; }
         existingNisn.add(nisn);
         sh.appendRow([
           rows.length + added, String(item.angkatan || angkatanDefault).trim(), item.nis || "", nisn, nik,
-          item.nama || "", item.jk || "L", item.tempat_lahir || "", item.tanggal_lahir || "",
+          nama, item.jk || "L", item.tempat_lahir || "", item.tanggal_lahir || "",
           item.agama || "Islam", item.alamat || "", item.nama_ayah || "", item.nama_ibu || "",
           item.telepon || "", item.asal_sekolah || "", item.foto_url || "", item.catatan_mutasi || "", item.status || "Aktif", new Date(), extractExtraJson_(item)
         ]);
         added++;
       });
-      logActivity_(role, "IMPOR_CSV", "-", "Berhasil: " + added + ", Dilewati: " + skipped);
-      return jsonResponse_({ ok: true, message: "Impor selesai: " + added + " data ditambahkan, " + skipped + " dilewati." });
+      logActivity_(role, "IMPOR_CSV", "-", `Berhasil: ${added}, Dilewati: ${skippedDetails.length}`);
+      return jsonResponse_({
+        ok: true,
+        message: `Impor selesai: ${added} ditambahkan, ${skippedDetails.length} dilewati.`,
+        skipped_details: skippedDetails
+      });
     }
 
     return jsonResponse_({ ok: false, message: "Aksi POST tidak dikenali." });

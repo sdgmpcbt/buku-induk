@@ -1,0 +1,64 @@
+---
+layout: default
+title: Cetak Rekap Leger Nilai
+---
+
+<style>
+@media print {
+  @page { size: A4 landscape; margin: 5mm; }
+}
+</style>
+
+<div class="no-print flex flex-wrap items-center justify-between gap-2 mb-4 bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="index.html" class="px-3 py-1.5 text-xs font-medium border border-slate-300 bg-white rounded-lg hover:bg-slate-50">&larr; Kembali</a>
+    <select id="leger-kelas" onchange="loadLeger()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+      <option value="1">Kelas 1</option><option value="2">Kelas 2</option>
+      <option value="3">Kelas 3</option><option value="4">Kelas 4</option>
+      <option value="5">Kelas 5</option><option value="6">Kelas 6</option>
+    </select>
+    <select id="leger-semester" onchange="loadLeger()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+      <option value="s1">Semester 1 (Ganjil)</option>
+      <option value="s2">Semester 2 (Genap)</option>
+    </select>
+    <select id="leger-status" onchange="loadLeger()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+      <option value="">Semua Status</option>
+      <option value="Aktif">Aktif</option>
+      <option value="Lulus">Lulus</option>
+      <option value="Mutasi Keluar">Mutasi Keluar</option>
+    </select>
+  </div>
+  <button onclick="window.print()" class="px-4 py-1.5 text-xs font-medium bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg">Cetak Leger (Landscape)</button>
+</div>
+
+<div id="leger-container" class="print-sheet-landscape bg-white border border-slate-200 shadow-sm p-6 overflow-x-auto">
+  <header class="border-b-2 border-black pb-2.5 mb-4 flex items-center justify-between gap-4">
+    <div id="leger-logo-left" class="w-14 flex-shrink-0 flex justify-start"></div>
+    <div class="text-center flex-1">
+      <div id="leger-foundation" class="text-[11px] font-semibold uppercase tracking-wide"></div>
+      <h2 id="leger-school-name" class="text-lg font-bold uppercase"></h2>
+      <div id="leger-address" class="text-[11px]"></div>
+      <div class="mt-1 font-bold text-xs underline uppercase" id="leger-title">LEGER NILAI PESERTA DIDIK</div>
+    </div>
+    <div id="leger-logo-right" class="w-14 flex-shrink-0 flex justify-end"></div>
+  </header>
+
+  <table class="w-full text-[10px] border border-black border-collapse">
+    <thead id="leger-thead" class="bg-slate-100"></thead>
+    <tbody id="leger-tbody">
+      <tr><td class="border px-2 py-6 text-center">Memuat data leger...</td></tr>
+    </tbody>
+  </table>
+
+  <div class="grid grid-cols-2 gap-8 mt-8 text-xs">
+    <div></div>
+    <div class="text-center">
+      <div id="leger-tgl"></div>
+      <div id="leger-kepsek-label" class="mt-1"></div>
+      <div class="h-14"></div>
+      <div id="leger-kepsek-name" class="font-bold underline"></div>
+      <div id="leger-kepsek-nip"></div>
+    </div>
+  </div>
+  <div id="leger-footer" class="page-footer-print"></div>
+</div>

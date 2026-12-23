@@ -1,17 +1,22 @@
 /**
- * Buku Induk Siswa SD Global Mandiri Patrol — Frontend Controller v2.6
- * Pembaruan v2.6:
- * - Mengganti urutan Mata Pelajaran (tombol ↑ / ↓) di modal Kelola Mapel
- * - Data lengkap standar Buku Induk fisik (anak ke, saudara, kewarganegaraan, bahasa, yatim/piatu,
- *   gol. darah, tinggi/berat, riwayat penyakit, pendidikan/pekerjaan/penghasilan ayah & ibu, data wali,
- *   tgl masuk, diterima di kelas, tgl keluar/tamat)
- * - Keputusan Naik Kelas / Tinggal Kelas / Lulus per Kelas (I–VI)
- * - Buku Klaper lengkap (Tgl. Masuk, Tgl. Keluar, Status, Keterangan)
+ * Buku Induk Siswa SD Global Mandiri Patrol — Frontend Controller v2.7
+ * Peningkatan Lengkap v2.7:
+ * 1. Template CSV Siswa Lengkap (termasuk kolom tambahan v2.6)
+ * 2. Laporan Detail Baris Dilewati / Gagal saat Impor Siswa & Impor Nilai CSV
+ * 3. Filter Status pada Buku Klaper & Cetak Massal
+ * 4. Cetak Rekap Leger Nilai 1 Kelas Landscape A4 (leger.html)
+ * 5. Watermark / Tanda Arsip Digital di footer cetak (tanggal & role)
+ * 6. Pagination tabel Dashboard (25 / 50 / 100 / Semua)
+ * 7. Backup JSON 1-Klik langsung ke komputer operator
+ * 8. Ubah PIN ADMIN / VIEWER langsung dari Dashboard
  */
 
 const SESSION_KEY = "bi_gmp_session";
 let idleTimer = null;
 let allStudents = [];
+let filteredStudents = [];
+let currentPage = 1;
+let pageSize = 25;
 let parsedImportRows = [];
 let parsedImportNilaiRows = [];
 let currentNilaiState = {};
@@ -60,7 +65,7 @@ function showToast(msg, type = "info") {
   el.className = "no-print fixed bottom-5 right-5 z-50 px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white " +
     (type === "error" ? "bg-rose-600" : type === "success" ? "bg-emerald-600" : "bg-slate-800");
   el.classList.remove("hidden");
-  setTimeout(() => el.classList.add("hidden"), 4000);
+  setTimeout(() => el.classList.add("hidden"), 4500);
 }
 
 function getSession() {
@@ -107,6 +112,14 @@ function formatTanggalIndo(dateObj) {
   return `${dateObj.getDate()} ${bulan[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
 }
 
+function getPrintWatermarkText() {
+  const s = getSession();
+  const role = s ? s.role : "-";
+  const now = new Date();
+  const tgl = formatTanggalIndo(now) + " " + String(now.getHours()).padStart(2,"0") + ":" + String(now.getMinutes()).padStart(2,"0");
+  return `Dicetak: ${tgl} WIB oleh ${role}`;
+}
+
 function getEffectiveSchoolConfig() {
   const cfg = window.APP_CONFIG;
   return {
@@ -129,7 +142,6 @@ function jsonpRequest(params) {
     const url = new URL(window.APP_CONFIG.apiUrl);
     Object.keys(params).forEach(k => url.searchParams.set(k, params[k]));
     url.searchParams.set("callback", cbName);
-
     const timer = setTimeout(() => { cleanup(); reject(new Error("Waktu koneksi ke server habis (timeout).")); }, 15000);
     function cleanup() { clearTimeout(timer); delete window[cbName]; if (script.parentNode) script.parentNode.removeChild(script); }
     window[cbName] = (res) => { cleanup(); resolve(res); };
@@ -209,7 +221,7 @@ async function initDashboard() {
   if (roleBadge) roleBadge.textContent = "Akses: " + session.role;
 
   const isAdmin = session.role === "ADMIN";
-  ["btn-add-student", "btn-import-csv", "btn-import-nilai", "btn-settings", "btn-mapel", "btn-backup"].forEach(id => {
+  ["btn-add-student", "btn-import-csv", "btn-import-nilai", "btn-settings", "btn-mapel", "btn-backup", "btn-backup-json"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isAdmin ? "inline-flex" : "none";
   });
@@ -226,7 +238,7 @@ async function loadStudents() {
   try {
     const action = angkatanFilter === "ALL" ? "list_all" : "list";
     const res = await jsonpRequest({ action, pin: session.pin, angkatan: angkatanFilter });
-    if (res && res.ok) { allStudents = res.data || []; filterStudents(); updateStats(allStudents); }
+    if (res && res.ok) { allStudents = res.data || []; currentPage = 1; filterStudents(); updateStats(allStudents); }
     else showToast(res.message || "Gagal memuat data.", "error");
   } catch (err) { showToast(err.message, "error"); }
   finally { if (statusEl) statusEl.classList.add("hidden"); }
@@ -240,15 +252,29 @@ function updateStats(list) {
   set("stat-p", list.filter(s => s.jk === "P").length);
 }
 
+function resetPageAndFilter() { currentPage = 1; filterStudents(); }
+
 function filterStudents() {
   const q = (document.getElementById("search-input")?.value || "").toLowerCase();
   const st = document.getElementById("filter-status")?.value || "";
-  const filtered = allStudents.filter(s => {
+  filteredStudents = allStudents.filter(s => {
     const matchQ = !q || (s.nama || "").toLowerCase().includes(q) || String(s.nisn || "").includes(q) || String(s.nis || "").includes(q) || String(s.angkatan || "").includes(q);
     const matchSt = !st || (s.status || "Aktif") === st;
     return matchQ && matchSt;
   });
-  renderStudentTable(filtered);
+  renderStudentTable();
+}
+
+function changePage(delta) {
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
+  currentPage = Math.min(totalPages, Math.max(1, currentPage + delta));
+  renderStudentTable();
+}
+
+function changePageSize() {
+  pageSize = parseInt(document.getElementById("page-size-select")?.value || "25", 10);
+  currentPage = 1;
+  renderStudentTable();
 }
 
 function openKlaperPage() {
@@ -256,27 +282,49 @@ function openKlaperPage() {
   if (angkatan === "ALL") return showToast("Pilih satu angkatan tertentu untuk mencetak Buku Klaper.", "error");
   window.location.href = "klaper.html?angkatan=" + encodeURIComponent(angkatan);
 }
+function openLegerPage() {
+  const angkatan = document.getElementById("filter-angkatan")?.value || "2026";
+  if (angkatan === "ALL") return showToast("Pilih satu angkatan tertentu untuk mencetak Leger Nilai.", "error");
+  window.location.href = "leger.html?angkatan=" + encodeURIComponent(angkatan);
+}
 function openBatchPrintPage() {
   const angkatan = document.getElementById("filter-angkatan")?.value || "2026";
   if (angkatan === "ALL") return showToast("Pilih satu angkatan tertentu untuk Cetak Massal.", "error");
   window.location.href = "batch.html?angkatan=" + encodeURIComponent(angkatan);
 }
 
-function renderStudentTable(list) {
+function renderStudentTable() {
   const tbody = document.getElementById("student-tbody");
   if (!tbody) return;
   const session = getSession();
   const isAdmin = session && session.role === "ADMIN";
   const isAll = document.getElementById("filter-angkatan")?.value === "ALL";
-  if (!list.length) {
+
+  const total = filteredStudents.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * pageSize;
+  const end = Math.min(total, start + pageSize);
+  const pageList = filteredStudents.slice(start, end);
+
+  const infoEl = document.getElementById("pagination-info");
+  const indEl = document.getElementById("page-indicator");
+  const prevBtn = document.getElementById("btn-prev-page");
+  const nextBtn = document.getElementById("btn-next-page");
+  if (infoEl) infoEl.textContent = total ? `Menampilkan ${start + 1}–${end} dari ${total} siswa` : "Menampilkan 0 data";
+  if (indEl) indEl.textContent = `Hal ${currentPage} / ${totalPages}`;
+  if (prevBtn) prevBtn.disabled = currentPage <= 1;
+  if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+
+  if (!pageList.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Belum ada data siswa pada filter ini.</td></tr>';
     return;
   }
-  tbody.innerHTML = list.map((s, idx) => {
+  tbody.innerHTML = pageList.map((s, idx) => {
     const ang = s.angkatan || "2026";
     return `
     <tr class="hover:bg-slate-50 border-b border-slate-100">
-      <td class="px-4 py-3 text-sm text-slate-500">${isAll ? idx + 1 : (s.no_urut || idx + 1)}</td>
+      <td class="px-4 py-3 text-sm text-slate-500">${isAll ? start + idx + 1 : (s.no_urut || start + idx + 1)}</td>
       <td class="px-4 py-3 text-sm font-medium text-slate-900">
         <div>${s.nama || "-"} ${isAll ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">${ang}</span>` : ""}</div>
         <div class="text-xs text-slate-500">NIK: ${maskNumber(s.nik, 6)}</div>
@@ -303,6 +351,34 @@ function renderStudentTable(list) {
       </td>
     </tr>`;
   }).join("");
+}
+
+// === BACKUP JSON LOKAL 1-KLIK (v2.7) ===
+async function downloadBackupJSON() {
+  const session = getSession();
+  showToast("Menyiapkan file backup JSON lengkap...", "info");
+  try {
+    const [resAll, resNilai] = await Promise.all([
+      jsonpRequest({ action: "list_all", pin: session.pin }),
+      jsonpRequest({ action: "list_nilai", pin: session.pin })
+    ]);
+    const payload = {
+      app: "Buku Induk Siswa SD Global Mandiri Patrol",
+      version: "v2.7",
+      exported_at: new Date().toISOString(),
+      school_profile: schoolProfile,
+      mapel_list: MAPEL_LIST,
+      students: (resAll && resAll.ok && resAll.data) || [],
+      nilai_rapor: (resNilai && resNilai.ok && resNilai.data) || {}
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().slice(0, 10);
+    link.download = `Backup_Buku_Induk_SD_GMP_${stamp}.json`;
+    link.click();
+    showToast("Backup JSON berhasil diunduh ke komputer Anda!", "success");
+  } catch (err) { showToast("Gagal membuat backup JSON: " + err.message, "error"); }
 }
 
 // === UPLOAD PAS FOTO DRIVE ===
@@ -357,13 +433,12 @@ async function openMoveAngkatanPrompt() {
   } catch (err) { showToast("Error pindah angkatan: " + err.message, "error"); }
 }
 
-// === IMPOR NILAI MASSAL CSV ===
+// === IMPOR NILAI MASSAL CSV (WITH DETAIL REPORT v2.7) ===
 function openImportNilaiModal() {
   parsedImportNilaiRows = [];
-  const fileEl = document.getElementById("csv-nilai-file-input");
-  if (fileEl) fileEl.value = "";
-  const preview = document.getElementById("csv-nilai-preview");
-  if (preview) preview.textContent = "Pilih file CSV nilai untuk melihat pratinjau jumlah baris siswa.";
+  const fileEl = document.getElementById("csv-nilai-file-input"); if (fileEl) fileEl.value = "";
+  const preview = document.getElementById("csv-nilai-preview"); if (preview) preview.textContent = "Pilih file CSV nilai untuk melihat pratinjau jumlah baris siswa.";
+  const rep = document.getElementById("csv-nilai-report"); if (rep) { rep.classList.add("hidden"); rep.textContent = ""; }
   document.getElementById("btn-confirm-import-nilai").disabled = true;
   document.getElementById("modal-import-nilai").classList.remove("hidden");
 }
@@ -404,14 +479,13 @@ function handleNilaiCSVFileSelect(e) {
     if (!headers.includes("nisn")) { preview.textContent = "Kolom wajib 'nisn' tidak ditemukan pada baris header CSV."; btn.disabled = true; return; }
     parsedImportNilaiRows = [];
     for (let i = 1; i < lines.length; i++) {
-      const cols = parseCSVLine(lines[i]);
-      const obj = {};
+      const cols = parseCSVLine(lines[i]); const obj = {};
       headers.forEach((h, idx) => { obj[h] = cols[idx] !== undefined ? cols[idx].trim() : ""; });
-      if (obj.nisn) parsedImportNilaiRows.push(obj);
+      parsedImportNilaiRows.push(obj);
     }
     const kelas = document.getElementById("import-nilai-kelas")?.value || "1";
     const sem = document.getElementById("import-nilai-semester")?.value === "s2" ? "Semester 2 (Genap)" : "Semester 1 (Ganjil)";
-    preview.textContent = `Ditemukan ${parsedImportNilaiRows.length} baris siswa siap diimpor ke Kelas ${kelas} — ${sem}.`;
+    preview.textContent = `Ditemukan ${parsedImportNilaiRows.length} baris data untuk Kelas ${kelas} — ${sem}.`;
     btn.disabled = parsedImportNilaiRows.length === 0;
   };
   reader.readAsText(file, "UTF-8");
@@ -422,6 +496,7 @@ async function handleConfirmImportNilai() {
   const kelas = document.getElementById("import-nilai-kelas")?.value || "1";
   const semester = document.getElementById("import-nilai-semester")?.value || "s1";
   const btn = document.getElementById("btn-confirm-import-nilai");
+  const rep = document.getElementById("csv-nilai-report");
   if (!parsedImportNilaiRows.length) return;
   btn.disabled = true; btn.textContent = "Mengimpor Nilai...";
   try {
@@ -430,30 +505,35 @@ async function handleConfirmImportNilai() {
       body: JSON.stringify({ action: "import_nilai", pin: session.pin, kelas, semester, mapel_keys: MAPEL_LIST.map(m => m.key), rows: parsedImportNilaiRows })
     });
     const data = await res.json();
-    if (data.ok) { showToast(data.message, "success"); closeImportNilaiModal(); }
-    else showToast(data.message || "Gagal mengimpor nilai CSV.", "error");
+    if (data.ok) {
+      showToast(data.message, "success");
+      if (rep) {
+        if (Array.isArray(data.skipped_details) && data.skipped_details.length) {
+          rep.textContent = "Detail Baris Dilewati:\n- " + data.skipped_details.join("\n- ");
+          rep.classList.remove("hidden");
+        } else {
+          rep.textContent = "Semua baris berhasil diproses tanpa error.";
+          rep.classList.remove("hidden");
+        }
+      }
+    } else showToast(data.message || "Gagal mengimpor nilai CSV.", "error");
   } catch (err) { showToast("Error saat impor nilai: " + err.message, "error"); }
   finally { btn.disabled = false; btn.textContent = "Mulai Impor Nilai"; }
 }
 
-// === KELOLA & ATUR URUTAN MATA PELAJARAN (v2.6) ===
+// === KELOLA & ATUR URUTAN MATA PELAJARAN ===
 function openMapelModal() { renderMapelManager(); document.getElementById("modal-mapel").classList.remove("hidden"); }
 function closeMapelModal() { document.getElementById("modal-mapel").classList.add("hidden"); }
 
 function renderMapelManager() {
   const tbody = document.getElementById("mapel-manager-tbody");
   if (!tbody) return;
-  if (!MAPEL_LIST.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">Belum ada mata pelajaran.</td></tr>';
-    return;
-  }
+  if (!MAPEL_LIST.length) { tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">Belum ada mata pelajaran.</td></tr>'; return; }
   tbody.innerHTML = MAPEL_LIST.map((m, idx) => `
     <tr class="border-b border-slate-100 hover:bg-slate-50">
       <td class="px-2 py-2 text-center whitespace-nowrap">
-        <button type="button" onclick="moveMapelItem(${idx}, -1)" ${idx === 0 ? "disabled" : ""}
-          title="Naikkan urutan" class="px-1.5 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-30">&uarr;</button>
-        <button type="button" onclick="moveMapelItem(${idx}, 1)" ${idx === MAPEL_LIST.length - 1 ? "disabled" : ""}
-          title="Turunkan urutan" class="px-1.5 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-30">&darr;</button>
+        <button type="button" onclick="moveMapelItem(${idx}, -1)" ${idx === 0 ? "disabled" : ""} title="Naikkan urutan" class="px-1.5 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-30">&uarr;</button>
+        <button type="button" onclick="moveMapelItem(${idx}, 1)" ${idx === MAPEL_LIST.length - 1 ? "disabled" : ""} title="Turunkan urutan" class="px-1.5 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-30">&darr;</button>
       </td>
       <td class="px-2 py-2 font-mono text-[11px] text-slate-600">${m.key}</td>
       <td class="px-2 py-2">
@@ -461,10 +541,8 @@ function renderMapelManager() {
           class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
       </td>
       <td class="px-2 py-2 text-right whitespace-nowrap space-x-1">
-        <button type="button" onclick="updateMapelItem(${idx})"
-          class="px-2 py-1 text-[11px] font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition">Simpan</button>
-        <button type="button" onclick="deleteMapelItem(${idx})"
-          class="px-2 py-1 text-[11px] font-medium bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg transition">Hapus</button>
+        <button type="button" onclick="updateMapelItem(${idx})" class="px-2 py-1 text-[11px] font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition">Simpan</button>
+        <button type="button" onclick="deleteMapelItem(${idx})" class="px-2 py-1 text-[11px] font-medium bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg transition">Hapus</button>
       </td>
     </tr>
   `).join("");
@@ -473,44 +551,31 @@ function renderMapelManager() {
 async function moveMapelItem(idx, direction) {
   const target = idx + direction;
   if (target < 0 || target >= MAPEL_LIST.length) return;
-  const temp = MAPEL_LIST[idx];
-  MAPEL_LIST[idx] = MAPEL_LIST[target];
-  MAPEL_LIST[target] = temp;
+  const temp = MAPEL_LIST[idx]; MAPEL_LIST[idx] = MAPEL_LIST[target]; MAPEL_LIST[target] = temp;
   await saveMapelListToServer();
 }
-
 async function addMapelItem() {
-  const keyEl = document.getElementById("new-mapel-key");
-  const labelEl = document.getElementById("new-mapel-label");
+  const keyEl = document.getElementById("new-mapel-key"); const labelEl = document.getElementById("new-mapel-label");
   const key = (keyEl?.value || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
   const label = (labelEl?.value || "").trim();
   if (!key || !label) return showToast("Kode dan Nama Mata Pelajaran wajib diisi.", "error");
   if (MAPEL_LIST.some(m => m.key === key)) return showToast(`Kode "${key}" sudah ada.`, "error");
-  MAPEL_LIST.push({ key, label });
-  keyEl.value = ""; labelEl.value = "";
+  MAPEL_LIST.push({ key, label }); keyEl.value = ""; labelEl.value = "";
   await saveMapelListToServer();
 }
-
 async function updateMapelItem(idx) {
-  const input = document.getElementById(`edit-mapel-label-${idx}`);
-  const newLabel = (input?.value || "").trim();
+  const newLabel = (document.getElementById(`edit-mapel-label-${idx}`)?.value || "").trim();
   if (!newLabel) return showToast("Nama mata pelajaran tidak boleh kosong.", "error");
-  MAPEL_LIST[idx].label = newLabel;
-  await saveMapelListToServer();
+  MAPEL_LIST[idx].label = newLabel; await saveMapelListToServer();
 }
-
 async function deleteMapelItem(idx) {
-  const item = MAPEL_LIST[idx];
-  if (!item) return;
+  const item = MAPEL_LIST[idx]; if (!item) return;
   if (!confirm(`Hapus mata pelajaran "${item.label}"?\nData nilai lama siswa tetap aman.`)) return;
-  MAPEL_LIST.splice(idx, 1);
-  await saveMapelListToServer();
+  MAPEL_LIST.splice(idx, 1); await saveMapelListToServer();
 }
-
 async function saveMapelListToServer() {
   renderMapelManager();
-  const session = getSession();
-  const mapelJson = JSON.stringify(MAPEL_LIST);
+  const session = getSession(); const mapelJson = JSON.stringify(MAPEL_LIST);
   try {
     const res = await fetch(window.APP_CONFIG.apiUrl, {
       method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -522,7 +587,7 @@ async function saveMapelListToServer() {
   } catch (err) { showToast("Error saat menyimpan mapel: " + err.message, "error"); }
 }
 
-// Modal Pengaturan Identitas, Kop Logo & Kepsek
+// Modal Pengaturan Identitas, Kop Logo, Kepsek & Ubah PIN
 function openSettingsModal() {
   const f = document.getElementById("form-settings");
   f.nama_sekolah.value = schoolProfile.nama_sekolah || window.APP_CONFIG.schoolName;
@@ -534,14 +599,14 @@ function openSettingsModal() {
   f.kepala_sekolah.value = schoolProfile.kepala_sekolah || "";
   f.nip_kepsek.value = schoolProfile.nip_kepsek || "";
   f.kota_surat.value = schoolProfile.kota_surat || "Patrol";
+  document.getElementById("form-change-pin")?.reset();
   document.getElementById("modal-settings").classList.remove("hidden");
 }
 function closeSettingsModal() { document.getElementById("modal-settings").classList.add("hidden"); }
 
 async function handleSaveSettings(e) {
   e.preventDefault();
-  const session = getSession();
-  const f = e.target;
+  const session = getSession(); const f = e.target;
   const settings = {
     nama_sekolah: f.nama_sekolah.value.trim(), yayasan: f.yayasan.value.trim(),
     alamat_sekolah: f.alamat_sekolah.value.trim(), npsn: f.npsn.value.trim(),
@@ -557,12 +622,36 @@ async function handleSaveSettings(e) {
     const data = await res.json();
     if (data.ok) {
       schoolProfile = Object.assign(schoolProfile, settings);
-      const hdr = document.getElementById("hdr-school-name");
-      if (hdr) hdr.textContent = settings.nama_sekolah;
+      const hdr = document.getElementById("hdr-school-name"); if (hdr) hdr.textContent = settings.nama_sekolah;
       showToast("Pengaturan identitas sekolah, logo & Kepsek disimpan!", "success");
       closeSettingsModal();
     } else showToast(data.message || "Gagal menyimpan pengaturan.", "error");
   } catch (err) { showToast("Error saat menyimpan pengaturan: " + err.message, "error"); }
+}
+
+async function handleChangePin(e) {
+  e.preventDefault();
+  const session = getSession();
+  const f = e.target;
+  const newAdmin = f.new_pin_admin.value.trim();
+  const newViewer = f.new_pin_viewer.value.trim();
+  if (!newAdmin && !newViewer) return showToast("Isi minimal satu kolom PIN baru.", "error");
+  if (!confirm("Yakin ingin mengubah PIN akses sistem?")) return;
+  try {
+    const res = await fetch(window.APP_CONFIG.apiUrl, {
+      method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "change_pin", pin: session.pin, new_pin_admin: newAdmin, new_pin_viewer: newViewer })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      if (newAdmin) {
+        session.pin = newAdmin;
+        setSession(session);
+      }
+      showToast(data.message, "success");
+      f.reset();
+    } else showToast(data.message || "Gagal mengubah PIN.", "error");
+  } catch (err) { showToast("Error ubah PIN: " + err.message, "error"); }
 }
 
 async function triggerBackup() {
@@ -580,37 +669,23 @@ async function triggerBackup() {
   } catch (err) { showToast("Error backup: " + err.message, "error"); }
 }
 
-// Helper baca field standar + ekstra
 function readStudentForm(form) {
   const data = {
-    angkatan: form.angkatan.value.trim(),
-    nis: form.nis.value.trim(),
-    nisn: form.nisn.value.trim(),
-    nik: form.nik.value.trim(),
-    nama: form.nama.value.trim(),
-    jk: form.jk.value,
-    tempat_lahir: form.tempat_lahir.value.trim(),
-    tanggal_lahir: form.tanggal_lahir.value,
-    agama: form.agama.value,
-    alamat: form.alamat.value.trim(),
-    nama_ayah: form.nama_ayah.value.trim(),
-    nama_ibu: form.nama_ibu.value.trim(),
-    telepon: form.telepon.value.trim(),
-    asal_sekolah: form.asal_sekolah?.value.trim() || "",
-    foto_url: form.foto_url?.value.trim() || "",
-    catatan_mutasi: form.catatan_mutasi?.value.trim() || "",
+    angkatan: form.angkatan.value.trim(), nis: form.nis.value.trim(),
+    nisn: form.nisn.value.trim(), nik: form.nik.value.trim(),
+    nama: form.nama.value.trim(), jk: form.jk.value,
+    tempat_lahir: form.tempat_lahir.value.trim(), tanggal_lahir: form.tanggal_lahir.value,
+    agama: form.agama.value, alamat: form.alamat.value.trim(),
+    nama_ayah: form.nama_ayah.value.trim(), nama_ibu: form.nama_ibu.value.trim(),
+    telepon: form.telepon.value.trim(), asal_sekolah: form.asal_sekolah?.value.trim() || "",
+    foto_url: form.foto_url?.value.trim() || "", catatan_mutasi: form.catatan_mutasi?.value.trim() || "",
     status: form.status?.value || "Aktif"
   };
   EXTRA_KEYS.forEach(k => { data[k] = form[k] ? form[k].value.trim() : ""; });
   return data;
 }
 
-// Modal Tambah Siswa
-function openAddModal() {
-  const st = document.getElementById("add-foto-status");
-  if (st) st.textContent = "";
-  document.getElementById("modal-add").classList.remove("hidden");
-}
+function openAddModal() { const st = document.getElementById("add-foto-status"); if (st) st.textContent = ""; document.getElementById("modal-add").classList.remove("hidden"); }
 function closeAddModal() { document.getElementById("modal-add").classList.add("hidden"); }
 
 async function handleSaveStudent(e) {
@@ -620,67 +695,45 @@ async function handleSaveStudent(e) {
   if (!/^\d{10}$/.test(payload.nisn)) return showToast("NISN wajib 10 digit angka (standar Dapodik).", "error");
   if (!/^\d{16}$/.test(payload.nik)) return showToast("NIK wajib 16 digit angka (standar Dapodik).", "error");
   try {
-    const res = await fetch(window.APP_CONFIG.apiUrl, {
-      method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    });
+    const res = await fetch(window.APP_CONFIG.apiUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) });
     const data = await res.json();
-    if (data.ok) {
-      showToast("Data siswa berhasil disimpan!", "success");
-      e.target.reset(); closeAddModal(); await loadAngkatanList(); loadStudents();
-    } else showToast(data.message || "Gagal menyimpan data.", "error");
+    if (data.ok) { showToast("Data siswa berhasil disimpan!", "success"); e.target.reset(); closeAddModal(); await loadAngkatanList(); loadStudents(); }
+    else showToast(data.message || "Gagal menyimpan data.", "error");
   } catch (err) { showToast("Error koneksi saat menyimpan: " + err.message, "error"); }
 }
 
-// Modal Edit & Mutasi Siswa
 function openEditModal(nisn, angkatan) {
   const s = allStudents.find(item => String(item.nisn) === String(nisn) && (!angkatan || String(item.angkatan) === String(angkatan)));
   if (!s) return showToast("Data siswa tidak ditemukan.", "error");
   const form = document.getElementById("form-edit-student");
-  form.angkatan.value = s.angkatan || "2026";
-  form.nisn_lama.value = s.nisn || "";
-  form.nis.value = s.nis || "";
-  form.nisn.value = s.nisn || "";
-  form.nik.value = s.nik || "";
-  form.nama.value = s.nama || "";
-  form.jk.value = s.jk || "L";
-  form.agama.value = s.agama || "Islam";
-  form.tempat_lahir.value = s.tempat_lahir || "";
-  form.tanggal_lahir.value = s.tanggal_lahir || "";
-  form.alamat.value = s.alamat || "";
-  form.nama_ayah.value = s.nama_ayah || "";
-  form.nama_ibu.value = s.nama_ibu || "";
-  form.telepon.value = s.telepon || "";
-  form.asal_sekolah.value = s.asal_sekolah || "";
-  form.foto_url.value = s.foto_url || "";
-  form.status.value = s.status || "Aktif";
+  form.angkatan.value = s.angkatan || "2026"; form.nisn_lama.value = s.nisn || "";
+  form.nis.value = s.nis || ""; form.nisn.value = s.nisn || ""; form.nik.value = s.nik || "";
+  form.nama.value = s.nama || ""; form.jk.value = s.jk || "L"; form.agama.value = s.agama || "Islam";
+  form.tempat_lahir.value = s.tempat_lahir || ""; form.tanggal_lahir.value = s.tanggal_lahir || "";
+  form.alamat.value = s.alamat || ""; form.nama_ayah.value = s.nama_ayah || ""; form.nama_ibu.value = s.nama_ibu || "";
+  form.telepon.value = s.telepon || ""; form.asal_sekolah.value = s.asal_sekolah || "";
+  form.foto_url.value = s.foto_url || ""; form.status.value = s.status || "Aktif";
   form.catatan_mutasi.value = s.catatan_mutasi || "";
   EXTRA_KEYS.forEach(k => { if (form[k]) form[k].value = s[k] || ""; });
-  const st = document.getElementById("edit-foto-status");
-  if (st) st.textContent = "";
+  const st = document.getElementById("edit-foto-status"); if (st) st.textContent = "";
   document.getElementById("modal-edit").classList.remove("hidden");
 }
 function closeEditModal() { document.getElementById("modal-edit").classList.add("hidden"); }
 
 async function handleUpdateStudent(e) {
   e.preventDefault();
-  const session = getSession();
-  const form = e.target;
+  const session = getSession(); const form = e.target;
   const payload = Object.assign({ action: "update", pin: session.pin, nisn_lama: form.nisn_lama.value.trim() }, readStudentForm(form));
   if (!/^\d{10}$/.test(payload.nisn)) return showToast("NISN wajib 10 digit angka.", "error");
   if (!/^\d{16}$/.test(payload.nik)) return showToast("NIK wajib 16 digit angka.", "error");
   try {
-    const res = await fetch(window.APP_CONFIG.apiUrl, {
-      method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    });
+    const res = await fetch(window.APP_CONFIG.apiUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) });
     const data = await res.json();
     if (data.ok) { showToast("Perubahan data siswa berhasil disimpan!", "success"); closeEditModal(); loadStudents(); }
     else showToast(data.message || "Gagal memperbarui data.", "error");
   } catch (err) { showToast("Error koneksi saat memperbarui: " + err.message, "error"); }
 }
 
-// Modal Hapus Konfirmasi Ganda
 function openDeleteModal(nisn, nama, angkatan) {
   document.getElementById("del-nisn").value = nisn;
   document.getElementById("del-angkatan").value = angkatan || document.getElementById("filter-angkatan")?.value || "2026";
@@ -715,47 +768,31 @@ function normalizeNilaiSemester(raw) {
 function captureActiveSemesterToState() {
   const semObj = currentNilaiState[activeNilaiSemester] || {};
   document.querySelectorAll("#nilai-tbody input[data-mapel]").forEach(inp => {
-    const m = inp.getAttribute("data-mapel");
-    const k = inp.getAttribute("data-kelas");
-    if (!semObj[m]) semObj[m] = {};
-    semObj[m][k] = inp.value.trim();
+    const m = inp.getAttribute("data-mapel"); const k = inp.getAttribute("data-kelas");
+    if (!semObj[m]) semObj[m] = {}; semObj[m][k] = inp.value.trim();
   });
   const absenObj = {};
   document.querySelectorAll("#absen-tbody input[data-absen]").forEach(inp => {
-    const a = inp.getAttribute("data-absen");
-    const k = inp.getAttribute("data-kelas");
-    if (!absenObj[a]) absenObj[a] = {};
-    absenObj[a][k] = inp.value.trim();
+    const a = inp.getAttribute("data-absen"); const k = inp.getAttribute("data-kelas");
+    if (!absenObj[a]) absenObj[a] = {}; absenObj[a][k] = inp.value.trim();
   });
   semObj._kehadiran = absenObj;
   semObj._prestasi = (document.getElementById("prestasi-input")?.value || "").trim();
   currentNilaiState[activeNilaiSemester] = semObj;
-
   const naikObj = {};
-  document.querySelectorAll("#kenaikan-tbody select[data-kenaikan-kelas]").forEach(sel => {
-    naikObj[sel.getAttribute("data-kenaikan-kelas")] = sel.value;
-  });
+  document.querySelectorAll("#kenaikan-tbody select[data-kenaikan-kelas]").forEach(sel => { naikObj[sel.getAttribute("data-kenaikan-kelas")] = sel.value; });
   currentNilaiState._kenaikan = naikObj;
 }
 
 function renderSemesterInputs() {
   const semData = currentNilaiState[activeNilaiSemester] || {};
   const label = activeNilaiSemester === "s1" ? "Semester 1 (Ganjil)" : "Semester 2 (Genap)";
-
-  const t1 = document.getElementById("tab-sem-1");
-  const t2 = document.getElementById("tab-sem-2");
+  const t1 = document.getElementById("tab-sem-1"); const t2 = document.getElementById("tab-sem-2");
   if (t1 && t2) {
-    if (activeNilaiSemester === "s1") {
-      t1.className = "px-3 py-1.5 bg-indigo-900 text-white transition";
-      t2.className = "px-3 py-1.5 bg-white text-slate-700 hover:bg-slate-50 transition";
-    } else {
-      t2.className = "px-3 py-1.5 bg-indigo-900 text-white transition";
-      t1.className = "px-3 py-1.5 bg-white text-slate-700 hover:bg-slate-50 transition";
-    }
+    if (activeNilaiSemester === "s1") { t1.className = "px-3 py-1.5 bg-indigo-900 text-white transition"; t2.className = "px-3 py-1.5 bg-white text-slate-700 hover:bg-slate-50 transition"; }
+    else { t2.className = "px-3 py-1.5 bg-indigo-900 text-white transition"; t1.className = "px-3 py-1.5 bg-white text-slate-700 hover:bg-slate-50 transition"; }
   }
-  ["lbl-sem-aktif-1", "lbl-sem-aktif-2", "lbl-sem-aktif-3"].forEach(id => {
-    const el = document.getElementById(id); if (el) el.textContent = label;
-  });
+  ["lbl-sem-aktif-1", "lbl-sem-aktif-2", "lbl-sem-aktif-3"].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = label; });
 
   document.getElementById("nilai-tbody").innerHTML = MAPEL_LIST.map(m => `
     <tr class="border-b border-slate-100">
@@ -769,9 +806,7 @@ function renderSemesterInputs() {
 
   const absen = semData._kehadiran || {};
   document.getElementById("absen-tbody").innerHTML = [
-    { key: "sakit", label: "Sakit (hari)" },
-    { key: "izin", label: "Izin (hari)" },
-    { key: "alpa", label: "Tanpa Keterangan / Alpa (hari)" }
+    { key: "sakit", label: "Sakit (hari)" }, { key: "izin", label: "Izin (hari)" }, { key: "alpa", label: "Tanpa Keterangan / Alpa (hari)" }
   ].map(a => `
     <tr class="border-b border-slate-100">
       <td class="px-2 py-1.5 text-xs font-medium text-slate-800">${a.label}</td>
@@ -800,16 +835,12 @@ function renderSemesterInputs() {
       }).join("")}
     </tr>
   `;
-
-  const prestasiEl = document.getElementById("prestasi-input");
-  if (prestasiEl) prestasiEl.value = semData._prestasi || "";
+  const prestasiEl = document.getElementById("prestasi-input"); if (prestasiEl) prestasiEl.value = semData._prestasi || "";
 }
 
 function switchNilaiSemester(sem) {
   if (sem === activeNilaiSemester) return;
-  captureActiveSemesterToState();
-  activeNilaiSemester = sem;
-  renderSemesterInputs();
+  captureActiveSemesterToState(); activeNilaiSemester = sem; renderSemesterInputs();
 }
 
 async function openNilaiModal(nisn, nama) {
@@ -832,8 +863,7 @@ function closeNilaiModal() { document.getElementById("modal-nilai").classList.ad
 async function handleSaveNilai(e) {
   e.preventDefault();
   captureActiveSemesterToState();
-  const session = getSession();
-  const nisn = document.getElementById("nilai-nisn").value;
+  const session = getSession(); const nisn = document.getElementById("nilai-nisn").value;
   try {
     const res = await fetch(window.APP_CONFIG.apiUrl, {
       method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -845,24 +875,36 @@ async function handleSaveNilai(e) {
   } catch (err) { showToast("Error saat menyimpan: " + err.message, "error"); }
 }
 
-// Modal Impor Massal CSV Siswa
+// === IMPOR MASSAL CSV SISWA (TEMPLATE LENGKAP + DETAIL REPORT v2.7) ===
 function openImportModal() {
   parsedImportRows = [];
   const fileEl = document.getElementById("csv-file-input"); if (fileEl) fileEl.value = "";
   const preview = document.getElementById("csv-preview"); if (preview) preview.textContent = "Pilih file CSV untuk melihat pratinjau jumlah baris.";
+  const rep = document.getElementById("csv-import-report"); if (rep) { rep.classList.add("hidden"); rep.textContent = ""; }
   document.getElementById("btn-confirm-import").disabled = true;
   document.getElementById("modal-import").classList.remove("hidden");
 }
 function closeImportModal() { document.getElementById("modal-import").classList.add("hidden"); }
 
 function downloadCSVTemplate() {
-  const headers = ["angkatan","nis","nisn","nik","nama","jk","tempat_lahir","tanggal_lahir","agama","alamat","nama_ayah","nama_ibu","telepon","asal_sekolah","foto_url","status"];
-  const sample = ["2026","26001","0012345678","3212080101190001","CONTOH NAMA SISWA","L","Indramayu","2019-01-15","Islam","Jl. Raya Patrol","NAMA AYAH","NAMA IBU","081234567890","TK Global Mandiri","","Aktif"];
-  const csv = headers.join(",") + "\n" + sample.map(v => '"' + v + '"').join(",");
+  const headers = ["angkatan","nis","nisn","nik","nama","jk","tempat_lahir","tanggal_lahir","agama","alamat","nama_ayah","nama_ibu","telepon","asal_sekolah","foto_url","catatan_mutasi","status", ...EXTRA_KEYS];
+  const sampleMap = {
+    angkatan: "2026", nis: "26001", nisn: "0012345678", nik: "3212080101190001",
+    nama: "CONTOH NAMA SISWA", jk: "L", tempat_lahir: "Indramayu", tanggal_lahir: "2019-01-15",
+    agama: "Islam", alamat: "Jl. Raya Patrol", nama_ayah: "NAMA AYAH", nama_ibu: "NAMA IBU",
+    telepon: "081234567890", asal_sekolah: "TK Global Mandiri", foto_url: "", catatan_mutasi: "", status: "Aktif",
+    anak_ke: "1", jml_saudara: "1", kewarganegaraan: "WNI", bahasa_rumah: "Indonesia", status_anak: "Lengkap",
+    gol_darah: "O", tinggi_badan: "115", berat_badan: "22", riwayat_penyakit: "Tidak ada",
+    pend_ayah: "SMA", pekerjaan_ayah: "Wiraswasta", penghasilan_ayah: "Rp 2jt - 5jt",
+    pend_ibu: "SMA", pekerjaan_ibu: "IRT", penghasilan_ibu: "-",
+    nama_wali: "", pekerjaan_wali: "", alamat_wali: "", tgl_masuk: "2026-07-13", diterima_kelas: "1", tgl_keluar: ""
+  };
+  const sample = headers.map(h => '"' + (sampleMap[h] || "") + '"').join(",");
+  const csv = headers.join(",") + "\n" + sample;
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = "Template_Impor_Buku_Induk_SD_GMP.csv";
+  link.download = "Template_Impor_Siswa_Lengkap_SD_GMP.csv";
   link.click();
 }
 
@@ -892,7 +934,7 @@ function handleCSVFileSelect(e) {
     for (let i = 1; i < lines.length; i++) {
       const cols = parseCSVLine(lines[i]); const obj = {};
       headers.forEach((h, idx) => { obj[h] = cols[idx] || ""; });
-      if (obj.nisn && obj.nama) parsedImportRows.push(obj);
+      parsedImportRows.push(obj);
     }
     const ang = document.getElementById("filter-angkatan")?.value;
     preview.textContent = `Ditemukan ${parsedImportRows.length} baris data siap diimpor (Angkatan default: ${ang && ang !== "ALL" ? ang : "2026"}).`;
@@ -906,6 +948,7 @@ async function handleConfirmImport() {
   const angVal = document.getElementById("filter-angkatan")?.value;
   const angkatanDefault = angVal && angVal !== "ALL" ? angVal : "2026";
   const btn = document.getElementById("btn-confirm-import");
+  const rep = document.getElementById("csv-import-report");
   if (!parsedImportRows.length) return;
   btn.disabled = true; btn.textContent = "Mengimpor...";
   try {
@@ -914,8 +957,20 @@ async function handleConfirmImport() {
       body: JSON.stringify({ action: "import", pin: session.pin, angkatan: angkatanDefault, rows: parsedImportRows })
     });
     const data = await res.json();
-    if (data.ok) { showToast(data.message, "success"); closeImportModal(); await loadAngkatanList(); loadStudents(); }
-    else showToast(data.message || "Gagal mengimpor CSV.", "error");
+    if (data.ok) {
+      showToast(data.message, "success");
+      if (rep) {
+        if (Array.isArray(data.skipped_details) && data.skipped_details.length) {
+          rep.textContent = "Detail Baris Dilewati:\n- " + data.skipped_details.join("\n- ");
+          rep.classList.remove("hidden");
+        } else {
+          rep.textContent = "Semua baris berhasil ditambahkan tanpa ada yang dilewati.";
+          rep.classList.remove("hidden");
+        }
+      }
+      await loadAngkatanList();
+      loadStudents();
+    } else showToast(data.message || "Gagal mengimpor CSV.", "error");
   } catch (err) { showToast("Error saat impor CSV: " + err.message, "error"); }
   finally { btn.disabled = false; btn.textContent = "Mulai Impor Data"; }
 }
@@ -951,13 +1006,12 @@ function renderKopSuratHTML(subTitle) {
   `;
 }
 
-// Lembar Cetak Buku Induk (v2.6 — Lengkap Standar)
+// Lembar Cetak Buku Induk (v2.7 — with Watermark)
 function renderBukuIndukHTML(d, rawNilai = {}) {
   const cfg = getEffectiveSchoolConfig();
   const sem = normalizeNilaiSemester(rawNilai);
-  const s1 = sem.s1 || {};
-  const s2 = sem.s2 || {};
-  const naik = sem._kenaikan || {};
+  const s1 = sem.s1 || {}; const s2 = sem.s2 || {}; const naik = sem._kenaikan || {};
+  const watermark = getPrintWatermarkText();
 
   const photoSrc = formatDrivePhotoUrl(d.foto_url);
   const photoHtml = photoSrc
@@ -967,26 +1021,17 @@ function renderBukuIndukHTML(d, rawNilai = {}) {
   const nilaiRows = MAPEL_LIST.map(m => `
     <tr>
       <td class="border border-black px-1.5 py-1 text-left">${m.label}</td>
-      ${[1,2,3,4,5,6].map(k => `
-        <td class="border border-black px-1 py-1">${(s1[m.key] && s1[m.key][k]) || ""}</td>
-        <td class="border border-black px-1 py-1">${(s2[m.key] && s2[m.key][k]) || ""}</td>
-      `).join("")}
+      ${[1,2,3,4,5,6].map(k => `<td class="border border-black px-1 py-1">${(s1[m.key] && s1[m.key][k]) || ""}</td><td class="border border-black px-1 py-1">${(s2[m.key] && s2[m.key][k]) || ""}</td>`).join("")}
     </tr>
   `).join("");
 
-  const a1 = s1._kehadiran || {};
-  const a2 = s2._kehadiran || {};
+  const a1 = s1._kehadiran || {}; const a2 = s2._kehadiran || {};
   const absenRows = [
-    { key: "sakit", label: "Sakit (hari)" },
-    { key: "izin", label: "Izin (hari)" },
-    { key: "alpa", label: "Alpa (hari)" }
+    { key: "sakit", label: "Sakit (hari)" }, { key: "izin", label: "Izin (hari)" }, { key: "alpa", label: "Alpa (hari)" }
   ].map(a => `
     <tr>
       <td class="border border-black px-1.5 py-1 text-left">${a.label}</td>
-      ${[1,2,3,4,5,6].map(k => `
-        <td class="border border-black px-1 py-1">${(a1[a.key] && a1[a.key][k]) || ""}</td>
-        <td class="border border-black px-1 py-1">${(a2[a.key] && a2[a.key][k]) || ""}</td>
-      `).join("")}
+      ${[1,2,3,4,5,6].map(k => `<td class="border border-black px-1 py-1">${(a1[a.key] && a1[a.key][k]) || ""}</td><td class="border border-black px-1 py-1">${(a2[a.key] && a2[a.key][k]) || ""}</td>`).join("")}
     </tr>
   `).join("");
 
@@ -1050,7 +1095,7 @@ function renderBukuIndukHTML(d, rawNilai = {}) {
         <tr><td class="border border-black px-2 py-1">16. Catatan Mutasi / Kelulusan (No. Ijazah)</td><td class="border border-black px-2 py-1">${d.catatan_mutasi || "-"}</td></tr>
       </tbody>
     </table>
-    <div class="page-footer-print">Halaman 1 dari 2 &middot; ${d.nama || ""} &middot; ${cfg.schoolName}</div>
+    <div class="page-footer-print">Hal 1/2 &middot; ${d.nama || ""} &middot; ${watermark}</div>
   </article>
 
   <article class="print-sheet bg-white border border-slate-200 shadow-sm p-7">
@@ -1059,12 +1104,9 @@ function renderBukuIndukHTML(d, rawNilai = {}) {
       <thead class="bg-slate-50">
         <tr>
           <th rowspan="2" class="border border-black px-1.5 py-1 text-left">Mata Pelajaran</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 1</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 2</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 3</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 4</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 5</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 6</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 1</th><th colspan="2" class="border border-black px-1 py-0.5">Kls 2</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 3</th><th colspan="2" class="border border-black px-1 py-0.5">Kls 4</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 5</th><th colspan="2" class="border border-black px-1 py-0.5">Kls 6</th>
         </tr>
         <tr>${[1,2,3,4,5,6].map(() => `<th class="border border-black px-1 py-0.5">S1</th><th class="border border-black px-1 py-0.5">S2</th>`).join("")}</tr>
       </thead>
@@ -1076,12 +1118,9 @@ function renderBukuIndukHTML(d, rawNilai = {}) {
       <thead class="bg-slate-50">
         <tr>
           <th rowspan="2" class="border border-black px-1.5 py-1 text-left w-1/4">Ketidakhadiran</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 1</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 2</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 3</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 4</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 5</th>
-          <th colspan="2" class="border border-black px-1 py-0.5">Kls 6</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 1</th><th colspan="2" class="border border-black px-1 py-0.5">Kls 2</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 3</th><th colspan="2" class="border border-black px-1 py-0.5">Kls 4</th>
+          <th colspan="2" class="border border-black px-1 py-0.5">Kls 5</th><th colspan="2" class="border border-black px-1 py-0.5">Kls 6</th>
         </tr>
         <tr>${[1,2,3,4,5,6].map(() => `<th class="border border-black px-1 py-0.5">S1</th><th class="border border-black px-1 py-0.5">S2</th>`).join("")}</tr>
       </thead>
@@ -1114,7 +1153,7 @@ function renderBukuIndukHTML(d, rawNilai = {}) {
         <div>${cfg.nipKepsek}</div>
       </div>
     </div>
-    <div class="page-footer-print">Halaman 2 dari 2 &middot; ${d.nama || ""} &middot; ${cfg.schoolName}</div>
+    <div class="page-footer-print">Hal 2/2 &middot; ${d.nama || ""} &middot; ${watermark}</div>
   </article>`;
 }
 
@@ -1137,12 +1176,13 @@ async function initDetailPage() {
   } catch (err) { showToast(err.message, "error"); }
 }
 
-// Halaman Cetak Massal
+// Halaman Cetak Massal (with Status Filter v2.7)
 async function initBatchPage() {
   const session = getSession(); if (!session) return window.location.href = "index.html";
   const navActions = document.getElementById("nav-actions"); if (navActions) navActions.style.display = "flex";
   const params = new URLSearchParams(window.location.search);
   const angkatan = params.get("angkatan") || "2026";
+  const statusFilter = document.getElementById("batch-status-filter")?.value || "";
   const lbl = document.getElementById("batch-angkatan"); if (lbl) lbl.textContent = angkatan;
   const container = document.getElementById("batch-container");
   try {
@@ -1151,41 +1191,42 @@ async function initBatchPage() {
       jsonpRequest({ action: "list", pin: session.pin, angkatan }),
       jsonpRequest({ action: "list_nilai", pin: session.pin })
     ]);
-    const list = (resList && resList.ok && resList.data) || [];
+    let list = (resList && resList.ok && resList.data) || [];
+    if (statusFilter) list = list.filter(s => (s.status || "Aktif") === statusFilter);
     const nilaiMap = (resAllNilai && resAllNilai.ok && resAllNilai.data) || {};
-    if (!list.length) { container.innerHTML = '<div class="bg-white p-8 rounded-xl text-center text-slate-500">Belum ada data siswa pada angkatan ini.</div>'; return; }
+    if (!list.length) { container.innerHTML = '<div class="bg-white p-8 rounded-xl text-center text-slate-500">Belum ada data siswa pada filter ini.</div>'; return; }
     container.innerHTML = list.map(s => renderBukuIndukHTML(s, nilaiMap[String(s.nisn)] || {})).join("");
   } catch (err) { showToast(err.message, "error"); }
 }
 
-// Halaman Buku Klaper (v2.6 — lengkap Tgl. Masuk, Tgl. Keluar, Keterangan)
+// Halaman Buku Klaper (with Status Filter & Watermark v2.7)
 async function initKlaperPage() {
   const session = getSession(); if (!session) return window.location.href = "index.html";
   const navActions = document.getElementById("nav-actions"); if (navActions) navActions.style.display = "flex";
   const params = new URLSearchParams(window.location.search);
   const angkatan = params.get("angkatan") || "2026";
-  const lbl = document.getElementById("klaper-angkatan"); if (lbl) lbl.textContent = angkatan;
+  const statusFilter = document.getElementById("klaper-status-filter")?.value || "";
+  const lbl = document.getElementById("klaper-angkatan"); if (lbl) lbl.textContent = angkatan + (statusFilter ? ` (${statusFilter})` : "");
   try {
     await loadSchoolProfile();
     const cfg = getEffectiveSchoolConfig();
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    const logoLeftEl = document.getElementById("klaper-logo-left");
-    const logoRightEl = document.getElementById("klaper-logo-right");
+    const logoLeftEl = document.getElementById("klaper-logo-left"); const logoRightEl = document.getElementById("klaper-logo-right");
     if (logoLeftEl && cfg.logoYayasan) logoLeftEl.innerHTML = `<img src="${cfg.logoYayasan}" alt="Logo Yayasan" class="kop-logo">`;
     if (logoRightEl && cfg.logoSekolah) logoRightEl.innerHTML = `<img src="${cfg.logoSekolah}" alt="Logo Sekolah" class="kop-logo">`;
-    set("klaper-foundation", cfg.foundation);
-    set("klaper-school-name", cfg.schoolName);
+    set("klaper-foundation", cfg.foundation); set("klaper-school-name", cfg.schoolName);
     set("klaper-address", `${cfg.address} · NPSN: ${cfg.npsn}`);
     set("klaper-tgl", `${cfg.kotaSurat}, ${formatTanggalIndo(new Date())}`);
-    set("klaper-kepsek-label", `Kepala ${cfg.schoolName}`);
-    set("klaper-kepsek-name", cfg.kepalaSekolah);
-    set("klaper-kepsek-nip", cfg.nipKepsek);
+    set("klaper-kepsek-label", `Kepala ${cfg.schoolName}`); set("klaper-kepsek-name", cfg.kepalaSekolah);
+    set("klaper-kepsek-nip", cfg.nipKepsek); set("klaper-footer", getPrintWatermarkText());
 
     const res = await jsonpRequest({ action: "list", pin: session.pin, angkatan });
     if (res && res.ok) {
-      const sorted = (res.data || []).sort((a, b) => (a.nama || "").localeCompare(b.nama || "", "id"));
+      let list = res.data || [];
+      if (statusFilter) list = list.filter(s => (s.status || "Aktif") === statusFilter);
+      const sorted = list.sort((a, b) => (a.nama || "").localeCompare(b.nama || "", "id"));
       const tbody = document.getElementById("klaper-tbody");
-      if (!sorted.length) { tbody.innerHTML = '<tr><td colspan="9" class="border px-2 py-6 text-center">Belum ada data siswa pada angkatan ini.</td></tr>'; return; }
+      if (!sorted.length) { tbody.innerHTML = '<tr><td colspan="9" class="border px-2 py-6 text-center">Belum ada data siswa pada filter ini.</td></tr>'; return; }
       tbody.innerHTML = sorted.map((s, idx) => `
         <tr>
           <td class="border border-black px-1.5 py-1 text-center">${idx + 1}</td>
@@ -1200,6 +1241,92 @@ async function initKlaperPage() {
         </tr>
       `).join("");
     }
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+// Halaman Rekap Leger Nilai 1 Kelas (NEW v2.7)
+async function loadLeger() {
+  const session = getSession(); if (!session) return window.location.href = "index.html";
+  const navActions = document.getElementById("nav-actions"); if (navActions) navActions.style.display = "flex";
+  const params = new URLSearchParams(window.location.search);
+  const angkatan = params.get("angkatan") || "2026";
+  const kelas = document.getElementById("leger-kelas")?.value || "1";
+  const sem = document.getElementById("leger-semester")?.value || "s1";
+  const statusFilter = document.getElementById("leger-status")?.value || "";
+  const semLabel = sem === "s2" ? "Semester 2 (Genap)" : "Semester 1 (Ganjil)";
+
+  try {
+    await loadSchoolProfile();
+    const cfg = getEffectiveSchoolConfig();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const logoLeftEl = document.getElementById("leger-logo-left"); const logoRightEl = document.getElementById("leger-logo-right");
+    if (logoLeftEl && cfg.logoYayasan) logoLeftEl.innerHTML = `<img src="${cfg.logoYayasan}" alt="Logo Yayasan" class="w-12 h-12 object-contain">`;
+    if (logoRightEl && cfg.logoSekolah) logoRightEl.innerHTML = `<img src="${cfg.logoSekolah}" alt="Logo Sekolah" class="w-12 h-12 object-contain">`;
+    set("leger-foundation", cfg.foundation); set("leger-school-name", cfg.schoolName);
+    set("leger-address", `${cfg.address} · NPSN: ${cfg.npsn}`);
+    set("leger-title", `LEGER NILAI — ANGKATAN ${angkatan} — KELAS ${kelas} — ${semLabel.toUpperCase()}`);
+    set("leger-tgl", `${cfg.kotaSurat}, ${formatTanggalIndo(new Date())}`);
+    set("leger-kepsek-label", `Kepala ${cfg.schoolName}`); set("leger-kepsek-name", cfg.kepalaSekolah);
+    set("leger-kepsek-nip", cfg.nipKepsek); set("leger-footer", getPrintWatermarkText());
+
+    const [resList, resAllNilai] = await Promise.all([
+      jsonpRequest({ action: "list", pin: session.pin, angkatan }),
+      jsonpRequest({ action: "list_nilai", pin: session.pin })
+    ]);
+    let list = (resList && resList.ok && resList.data) || [];
+    if (statusFilter) list = list.filter(s => (s.status || "Aktif") === statusFilter);
+    list = list.sort((a, b) => (a.nama || "").localeCompare(b.nama || "", "id"));
+    const nilaiMap = (resAllNilai && resAllNilai.ok && resAllNilai.data) || {};
+
+    const thead = document.getElementById("leger-thead");
+    const tbody = document.getElementById("leger-tbody");
+    thead.innerHTML = `
+      <tr>
+        <th class="border border-black px-1.5 py-1.5 w-7">No</th>
+        <th class="border border-black px-1.5 py-1.5 text-left min-w-[140px]">Nama Siswa</th>
+        <th class="border border-black px-1 py-1.5 w-16">NISN</th>
+        ${MAPEL_LIST.map(m => `<th class="border border-black px-1 py-1 text-center uppercase" title="${m.label}">${m.key}</th>`).join("")}
+        <th class="border border-black px-1 py-1 text-center">Jml</th>
+        <th class="border border-black px-1 py-1 text-center">Rata</th>
+        <th class="border border-black px-1 py-1 text-center">S</th>
+        <th class="border border-black px-1 py-1 text-center">I</th>
+        <th class="border border-black px-1 py-1 text-center">A</th>
+      </tr>
+    `;
+
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="${MAPEL_LIST.length + 8}" class="border border-black px-2 py-6 text-center">Belum ada data siswa pada filter ini.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = list.map((s, idx) => {
+      const nObj = normalizeNilaiSemester(nilaiMap[String(s.nisn)] || {})[sem] || {};
+      let total = 0, count = 0;
+      const mapelCells = MAPEL_LIST.map(m => {
+        const val = (nObj[m.key] && nObj[m.key][kelas] !== undefined) ? String(nObj[m.key][kelas]).trim() : "";
+        const num = parseFloat(val);
+        if (!isNaN(num) && val !== "") { total += num; count++; }
+        return `<td class="border border-black px-1 py-1 text-center">${val}</td>`;
+      }).join("");
+      const avg = count > 0 ? (total / count).toFixed(1) : "";
+      const abs = nObj._kehadiran || {};
+      const sakit = (abs.sakit && abs.sakit[kelas]) || "";
+      const izin = (abs.izin && abs.izin[kelas]) || "";
+      const alpa = (abs.alpa && abs.alpa[kelas]) || "";
+      return `
+        <tr>
+          <td class="border border-black px-1 py-1 text-center">${idx + 1}</td>
+          <td class="border border-black px-1.5 py-1 font-medium text-left">${s.nama || "-"}</td>
+          <td class="border border-black px-1 py-1 text-center">${s.nisn || "-"}</td>
+          ${mapelCells}
+          <td class="border border-black px-1 py-1 text-center font-semibold">${count > 0 ? total : ""}</td>
+          <td class="border border-black px-1 py-1 text-center font-semibold">${avg}</td>
+          <td class="border border-black px-1 py-1 text-center">${sakit}</td>
+          <td class="border border-black px-1 py-1 text-center">${izin}</td>
+          <td class="border border-black px-1 py-1 text-center">${alpa}</td>
+        </tr>
+      `;
+    }).join("");
   } catch (err) { showToast(err.message, "error"); }
 }
 
@@ -1231,5 +1358,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (document.getElementById("detail-container")) initDetailPage();
   if (document.getElementById("batch-container")) initBatchPage();
   if (document.getElementById("klaper-container")) initKlaperPage();
+  if (document.getElementById("leger-container")) loadLeger();
   if (document.getElementById("log-container")) initLogPage();
 });

@@ -3,8 +3,16 @@ layout: default
 title: Cetak Buku Klaper
 ---
 
-<div class="no-print flex flex-wrap items-center justify-between gap-2 mb-4">
-  <a href="index.html" class="px-3 py-1.5 text-xs font-medium border border-slate-300 bg-white rounded-lg hover:bg-slate-50">&larr; Kembali</a>
+<div class="no-print flex flex-wrap items-center justify-between gap-2 mb-4 bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="index.html" class="px-3 py-1.5 text-xs font-medium border border-slate-300 bg-white rounded-lg hover:bg-slate-50">&larr; Kembali</a>
+    <select id="klaper-status-filter" onchange="initKlaperPage()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+      <option value="">Semua Status</option>
+      <option value="Aktif">Aktif</option>
+      <option value="Lulus">Lulus</option>
+      <option value="Mutasi Keluar">Mutasi Keluar</option>
+    </select>
+  </div>
   <button onclick="window.print()" class="px-4 py-1.5 text-xs font-medium bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg">Cetak Buku Klaper</button>
 </div>
 <div id="klaper-container" class="print-sheet bg-white border border-slate-200 shadow-sm p-8">
@@ -44,4 +52,5 @@ title: Cetak Buku Klaper
       <div id="klaper-kepsek-nip"></div>
     </div>
   </div>
+  <div id="klaper-footer" class="page-footer-print"></div>
 </div>

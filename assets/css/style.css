@@ -1,6 +1,12 @@
-/* Gaya Cetak A4 untuk Buku Induk, Cetak Massal & Buku Klaper */
+/* Gaya Cetak A4 untuk Buku Induk, Cetak Massal, Buku Klaper & Leger Nilai */
 .print-sheet {
   max-width: 210mm;
+  margin: 0 auto 24px auto;
+  position: relative;
+}
+
+.print-sheet-landscape {
+  max-width: 297mm;
   margin: 0 auto 24px auto;
   position: relative;
 }
@@ -13,7 +19,7 @@
 
 .page-footer-print {
   margin-top: 16px;
-  font-size: 10px;
+  font-size: 9.5px;
   color: #64748b;
   text-align: right;
   border-top: 1px dashed #cbd5e1;
@@ -35,16 +41,18 @@
     padding: 0 !important;
     margin: 0 !important;
   }
-  .print-sheet {
+  .print-sheet,
+  .print-sheet-landscape {
     max-width: 100% !important;
     margin: 0 !important;
     border: none !important;
     box-shadow: none !important;
-    padding: 8mm 10mm !important;
+    padding: 6mm 8mm !important;
     page-break-after: always;
     break-after: page;
   }
-  .print-sheet:last-child {
+  .print-sheet:last-child,
+  .print-sheet-landscape:last-child {
     page-break-after: auto;
     break-after: auto;
   }

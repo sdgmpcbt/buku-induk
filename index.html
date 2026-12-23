@@ -51,13 +51,13 @@ title: Dashboard
   <!-- Toolbar Pencarian & Aksi -->
   <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-3">
     <div class="flex flex-col sm:flex-row gap-2">
-      <input id="search-input" onkeyup="filterStudents()" type="text" placeholder="Cari Nama, NIS, NISN, atau Tahun Angkatan..."
+      <input id="search-input" onkeyup="resetPageAndFilter()" type="text" placeholder="Cari Nama, NIS, NISN, atau Tahun Angkatan..."
         class="px-3.5 py-2 text-sm border border-slate-300 rounded-lg flex-1 focus:ring-2 focus:ring-indigo-500 outline-none">
       <select id="filter-angkatan" onchange="loadStudents()" class="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
         <option value="2026">Angkatan 2026</option>
         <option value="ALL">Semua Angkatan (Arsip Alumni)</option>
       </select>
-      <select id="filter-status" onchange="filterStudents()" class="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+      <select id="filter-status" onchange="resetPageAndFilter()" class="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
         <option value="">Semua Status</option>
         <option value="Aktif">Aktif</option>
         <option value="Lulus">Lulus</option>
@@ -68,6 +68,9 @@ title: Dashboard
       <div class="flex flex-wrap gap-2">
         <button onclick="openKlaperPage()" class="px-3 py-1.5 text-xs font-medium border border-indigo-200 text-indigo-800 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">
           Cetak Buku Klaper
+        </button>
+        <button onclick="openLegerPage()" class="px-3 py-1.5 text-xs font-medium border border-cyan-200 text-cyan-800 bg-cyan-50 hover:bg-cyan-100 rounded-lg transition">
+          Cetak Leger Nilai
         </button>
         <button onclick="openBatchPrintPage()" class="px-3 py-1.5 text-xs font-medium border border-purple-200 text-purple-800 bg-purple-50 hover:bg-purple-100 rounded-lg transition">
           Cetak Semua (1 Angkatan)
@@ -84,10 +87,13 @@ title: Dashboard
           Kelola Mapel
         </button>
         <button id="btn-settings" onclick="openSettingsModal()" class="px-3 py-1.5 text-xs font-medium border border-slate-300 text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg transition">
-          Identitas &amp; Kop
+          Identitas &amp; PIN
         </button>
         <button id="btn-backup" onclick="triggerBackup()" class="px-3 py-1.5 text-xs font-medium border border-sky-300 text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-lg transition">
           Backup Drive
+        </button>
+        <button id="btn-backup-json" onclick="downloadBackupJSON()" class="px-3 py-1.5 text-xs font-medium border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 rounded-lg transition">
+          Backup JSON
         </button>
         <button id="btn-import-nilai" onclick="openImportNilaiModal()" class="px-3 py-1.5 text-xs font-medium border border-teal-300 text-teal-800 bg-teal-50 hover:bg-teal-100 rounded-lg transition">
           Impor Nilai CSV
@@ -119,12 +125,27 @@ title: Dashboard
       </thead>
       <tbody id="student-tbody"></tbody>
     </table>
+    <!-- Pagination bar (v2.7) -->
+    <div id="pagination-bar" class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+      <div id="pagination-info">Menampilkan 0 data</div>
+      <div class="flex items-center gap-2">
+        <select id="page-size-select" onchange="changePageSize()" class="px-2 py-1 border border-slate-300 rounded bg-white">
+          <option value="25">25 / hal</option>
+          <option value="50">50 / hal</option>
+          <option value="100">100 / hal</option>
+          <option value="9999">Semua</option>
+        </select>
+        <button id="btn-prev-page" onclick="changePage(-1)" class="px-2.5 py-1 border border-slate-300 rounded bg-white hover:bg-slate-100 disabled:opacity-40">&larr; Prev</button>
+        <span id="page-indicator" class="font-medium">Hal 1 / 1</span>
+        <button id="btn-next-page" onclick="changePage(1)" class="px-2.5 py-1 border border-slate-300 rounded bg-white hover:bg-slate-100 disabled:opacity-40">Next &rarr;</button>
+      </div>
+    </div>
   </div>
 </section>
 
-<!-- MODAL IMPOR NILAI MASSAL CSV -->
+<!-- MODAL IMPOR NILAI MASSAL CSV (WITH DETAIL REPORT v2.7) -->
 <div id="modal-import-nilai" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4">
+  <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
     <div class="flex justify-between items-center">
       <div>
         <h3 class="text-lg font-bold text-slate-900">Impor Nilai, Kehadiran &amp; Prestasi (CSV)</h3>
@@ -163,9 +184,10 @@ title: Dashboard
     <div id="csv-nilai-preview" class="text-xs text-slate-600 bg-slate-100 rounded-lg p-3">
       Pilih file CSV nilai untuk melihat pratinjau jumlah baris siswa.
     </div>
+    <div id="csv-nilai-report" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3 max-h-40 overflow-y-auto whitespace-pre-line"></div>
 
     <div class="flex justify-end gap-2 pt-2">
-      <button type="button" onclick="closeImportNilaiModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
+      <button type="button" onclick="closeImportNilaiModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-sm">Tutup</button>
       <button id="btn-confirm-import-nilai" type="button" disabled onclick="handleConfirmImportNilai()"
         class="px-4 py-2 bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white rounded-lg text-sm font-medium">
         Mulai Impor Nilai
@@ -174,13 +196,13 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL KELOLA & ATUR URUTAN MATA PELAJARAN (v2.6) -->
+<!-- MODAL KELOLA & ATUR URUTAN MATA PELAJARAN -->
 <div id="modal-mapel" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
     <div class="flex justify-between items-center">
       <div>
         <h3 class="text-lg font-bold text-slate-900">Kelola &amp; Atur Urutan Mata Pelajaran</h3>
-        <p class="text-xs text-slate-500 mt-0.5">Gunakan tombol <strong>&uarr; / &darr;</strong> untuk mengatur urutan mapel. Otomatis diterapkan ke form Nilai, Template CSV, detail.html, dan batch.html.</p>
+        <p class="text-xs text-slate-500 mt-0.5">Gunakan tombol <strong>&uarr; / &darr;</strong> untuk mengatur urutan mapel. Otomatis diterapkan ke form Nilai, Template CSV, Leger, detail.html, dan batch.html.</p>
       </div>
       <button onclick="closeMapelModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
     </div>
@@ -216,11 +238,11 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL PENGATURAN IDENTITAS SEKOLAH, KOP LOGO & KEPALA SEKOLAH -->
+<!-- MODAL PENGATURAN IDENTITAS SEKOLAH, KOP LOGO, KEPSEK & UBAH PIN (v2.7) -->
 <div id="modal-settings" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
-    <div class="flex justify-between items-center mb-4">
-      <h3 class="text-lg font-bold text-slate-900">Identitas, Kop Logo &amp; Kepsek</h3>
+  <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-5">
+    <div class="flex justify-between items-center">
+      <h3 class="text-lg font-bold text-slate-900">Identitas, Kop Logo, Kepsek &amp; PIN</h3>
       <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
     </div>
     <form id="form-settings" onsubmit="handleSaveSettings(event)" class="space-y-3 text-sm">
@@ -237,13 +259,32 @@ title: Dashboard
       <div><label class="block font-medium mb-1">NIP / NIY Kepala Sekolah</label><input name="nip_kepsek" placeholder="Kosongkan jika belum ada" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeSettingsModal()" class="px-4 py-2 border border-slate-300 rounded-lg">Batal</button>
-        <button type="submit" class="px-4 py-2 bg-indigo-900 text-white rounded-lg font-medium">Simpan Pengaturan</button>
+        <button type="submit" class="px-4 py-2 bg-indigo-900 text-white rounded-lg font-medium">Simpan Identitas</button>
       </div>
     </form>
+
+    <div class="border-t border-slate-200 pt-4">
+      <h4 class="text-sm font-bold text-slate-900 mb-2">Ubah PIN Akses (Opsional)</h4>
+      <form id="form-change-pin" onsubmit="handleChangePin(event)" class="space-y-2.5 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-medium mb-1">PIN ADMIN Baru</label>
+            <input name="new_pin_admin" type="password" autocomplete="new-password" placeholder="Kosongkan jika tidak diubah" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-medium mb-1">PIN VIEWER Baru</label>
+            <input name="new_pin_viewer" type="password" autocomplete="new-password" placeholder="Kosongkan jika tidak diubah" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button type="submit" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-medium">Simpan PIN Baru</button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 
-<!-- MODAL TAMBAH SISWA (LENGKAP STANDAR BUKU INDUK v2.6) -->
+<!-- MODAL TAMBAH SISWA -->
 <div id="modal-add" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
     <div class="flex justify-between items-center mb-4">
@@ -320,7 +361,7 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL EDIT, MUTASI & PINDAH ANGKATAN SISWA (LENGKAP STANDAR v2.6) -->
+<!-- MODAL EDIT, MUTASI & PINDAH ANGKATAN SISWA -->
 <div id="modal-edit" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
     <div class="flex justify-between items-center mb-4">
@@ -407,7 +448,7 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL INPUT NILAI RAPOR, KEHADIRAN, PRESTASI & KENAIKAN KELAS PER SEMESTER -->
+<!-- MODAL INPUT NILAI RAPOR, KEHADIRAN, PRESTASI & KENAIKAN KELAS -->
 <div id="modal-nilai" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
     <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-3">
@@ -499,19 +540,20 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL IMPOR MASSAL CSV SISWA -->
+<!-- MODAL IMPOR MASSAL CSV SISWA (WITH COMPLETE TEMPLATE & DETAIL REPORT v2.7) -->
 <div id="modal-import" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+  <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
     <div class="flex justify-between items-center">
-      <h3 class="text-lg font-bold text-slate-900">Impor Massal Siswa (CSV Dapodik)</h3>
+      <h3 class="text-lg font-bold text-slate-900">Impor Massal Siswa (CSV Lengkap)</h3>
       <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
     </div>
-    <p class="text-xs text-slate-600">Unggah file CSV dengan format kolom standar. Sistem otomatis memvalidasi NISN (10 digit), NIK (16 digit), dan melewati data duplikat.</p>
-    <button type="button" onclick="downloadCSVTemplate()" class="text-xs font-medium text-indigo-700 hover:underline">&darr; Unduh Template CSV Siswa</button>
+    <p class="text-xs text-slate-600">Unggah file CSV dengan format lengkap (termasuk kolom tambahan v2.6). Sistem memvalidasi NISN (10 digit), NIK (16 digit), dan menampilkan laporan detail baris yang dilewati.</p>
+    <button type="button" onclick="downloadCSVTemplate()" class="text-xs font-medium text-indigo-700 hover:underline">&darr; Unduh Template CSV Siswa Lengkap</button>
     <input id="csv-file-input" type="file" accept=".csv" onchange="handleCSVFileSelect(event)" class="w-full text-sm border border-slate-300 rounded-lg p-2 bg-slate-50">
     <div id="csv-preview" class="text-xs text-slate-600 bg-slate-100 rounded-lg p-3">Pilih file CSV untuk melihat pratinjau jumlah baris.</div>
+    <div id="csv-import-report" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3 max-h-40 overflow-y-auto whitespace-pre-line"></div>
     <div class="flex justify-end gap-2 pt-2">
-      <button type="button" onclick="closeImportModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
+      <button type="button" onclick="closeImportModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-sm">Tutup</button>
       <button id="btn-confirm-import" type="button" disabled onclick="handleConfirmImport()" class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white rounded-lg text-sm font-medium">Mulai Impor Data</button>
     </div>
   </div>

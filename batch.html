@@ -3,10 +3,16 @@ layout: default
 title: Cetak Massal 1 Angkatan
 ---
 
-<div class="no-print flex flex-wrap items-center justify-between gap-2 mb-4">
-  <div>
+<div class="no-print flex flex-wrap items-center justify-between gap-2 mb-4 bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
     <a href="index.html" class="px-3 py-1.5 text-xs font-medium border border-slate-300 bg-white rounded-lg hover:bg-slate-50">&larr; Kembali</a>
-    <span class="ml-2 text-xs text-slate-600">Cetak Massal Angkatan: <strong id="batch-angkatan">-</strong></span>
+    <span class="text-xs text-slate-600">Angkatan: <strong id="batch-angkatan">-</strong></span>
+    <select id="batch-status-filter" onchange="initBatchPage()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+      <option value="">Semua Status</option>
+      <option value="Aktif">Aktif</option>
+      <option value="Lulus">Lulus</option>
+      <option value="Mutasi Keluar">Mutasi Keluar</option>
+    </select>
   </div>
   <button onclick="window.print()" class="px-4 py-1.5 text-xs font-medium bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg">Cetak Semua / PDF</button>
 </div>
