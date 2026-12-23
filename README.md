@@ -1,14 +1,15 @@
-# Paket Lengkap Buku Induk Siswa SD Global Mandiri Patrol (v2.5)
+# Paket Lengkap Buku Induk Siswa SD Global Mandiri Patrol (v2.6)
 
-Pembaruan v2.5 menambahkan fitur **Impor Nilai, Kehadiran & Prestasi Massal CSV** per Kelas (1–6) dan per Semester (S1/S2).
+Pembaruan v2.6:
+1. **Mengganti Urutan Mata Pelajaran (`↑` / `↓`)** — Buka tombol **Kelola Mapel**, lalu geser urutan mapel ke atas/bawah. Urutan baru otomatis tersimpan di Google Sheets (`mapel_list`) dan langsung diterapkan ke modal Nilai, Template Impor Nilai CSV, `detail.html`, dan `batch.html`.
+2. **Kolom Tambahan Standar Buku Induk Fisik** (disimpan aman di kolom ke-20 `extra_json` tanpa menggeser kolom lama):
+   - Anak ke-, Jumlah Saudara Kandung, Kewarganegaraan, Bahasa di Rumah, Status Yatim/Piatu.
+   - Data Jasmani/Kesehatan: Golongan Darah, Tinggi Badan (cm), Berat Badan (kg), Riwayat Penyakit.
+   - Data Orang Tua & Wali: Pendidikan, Pekerjaan, Penghasilan Ayah & Ibu, serta Nama/Pekerjaan/Alamat Wali.
+   - Tanggal Masuk/Diterima, Diterima di Kelas, dan Tanggal Keluar/Tamat.
+3. **Keputusan Naik Kelas / Tinggal / Lulus** per kelas (Kelas I–VI) di modal **Nilai**.
+4. **Buku Klaper Lengkap** — Menambahkan kolom **Tgl. Masuk**, **Tgl. Keluar**, **Status**, dan **Keterangan**.
 
-## Cara Menggunakan Impor Nilai CSV
-1. Buka Dashboard, lalu klik tombol **Impor Nilai CSV**.
-2. Pilih **Target Kelas (1–6)** dan **Target Semester (S1 / S2)**.
-3. Klik **Unduh Template CSV Nilai** (otomatis terisi daftar siswa yang sedang tampil di angkatan aktif serta kolom mata pelajaran dari menu **Kelola Mapel**).
-4. Isi nilai, ketidakhadiran (`sakit`, `izin`, `alpa`), dan `prestasi` di Excel, lalu simpan sebagai **CSV (UTF-8)**.
-5. Unggah kembali file CSV tersebut dan klik **Mulai Impor Nilai**. Data kelas atau semester lain yang sudah tersimpan **tidak akan tertimpa**.
-
-## Cara Update dari v2.4
+## Cara Update dari v2.5
 1. Timpa `Code.gs` di Apps Script, lalu **Deploy → Manage deployments → Edit (ikon pensil) → New version → Deploy**.
 2. Timpa file di repositori GitHub Anda (kecuali `Code.gs` dan `README.md`), pastikan `apiUrl` di `_layouts/default.html` sudah sesuai URL Web App Anda.

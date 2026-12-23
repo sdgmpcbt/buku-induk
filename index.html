@@ -122,7 +122,7 @@ title: Dashboard
   </div>
 </section>
 
-<!-- MODAL IMPOR NILAI MASSAL CSV (v2.5) -->
+<!-- MODAL IMPOR NILAI MASSAL CSV -->
 <div id="modal-import-nilai" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4">
     <div class="flex justify-between items-center">
@@ -137,12 +137,9 @@ title: Dashboard
       <div>
         <label class="block text-xs font-medium text-slate-700 mb-1">Target Kelas</label>
         <select id="import-nilai-kelas" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-sm">
-          <option value="1">Kelas 1</option>
-          <option value="2">Kelas 2</option>
-          <option value="3">Kelas 3</option>
-          <option value="4">Kelas 4</option>
-          <option value="5">Kelas 5</option>
-          <option value="6">Kelas 6</option>
+          <option value="1">Kelas 1</option><option value="2">Kelas 2</option>
+          <option value="3">Kelas 3</option><option value="4">Kelas 4</option>
+          <option value="5">Kelas 5</option><option value="6">Kelas 6</option>
         </select>
       </div>
       <div>
@@ -155,9 +152,7 @@ title: Dashboard
     </div>
 
     <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <div class="text-xs text-teal-900">
-        Template otomatis menyesuaikan daftar mapel aktif di menu <strong>Kelola Mapel</strong>.
-      </div>
+      <div class="text-xs text-teal-900">Template otomatis menyesuaikan daftar &amp; urutan mapel aktif di menu <strong>Kelola Mapel</strong>.</div>
       <button type="button" onclick="downloadNilaiCSVTemplate()" class="text-xs font-semibold text-teal-800 hover:underline whitespace-nowrap">
         &darr; Unduh Template CSV Nilai
       </button>
@@ -179,13 +174,13 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL KELOLA MATA PELAJARAN -->
+<!-- MODAL KELOLA & ATUR URUTAN MATA PELAJARAN (v2.6) -->
 <div id="modal-mapel" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
+  <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
     <div class="flex justify-between items-center">
       <div>
-        <h3 class="text-lg font-bold text-slate-900">Kelola Mata Pelajaran</h3>
-        <p class="text-xs text-slate-500 mt-0.5">Perubahan otomatis diterapkan ke form Nilai, Template Impor Nilai CSV, detail.html, dan batch.html.</p>
+        <h3 class="text-lg font-bold text-slate-900">Kelola &amp; Atur Urutan Mata Pelajaran</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Gunakan tombol <strong>&uarr; / &darr;</strong> untuk mengatur urutan mapel. Otomatis diterapkan ke form Nilai, Template CSV, detail.html, dan batch.html.</p>
       </div>
       <button onclick="closeMapelModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
     </div>
@@ -205,9 +200,10 @@ title: Dashboard
       <table class="w-full text-left border-collapse text-xs">
         <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
           <tr>
-            <th class="px-3 py-2 w-28">Kode</th>
-            <th class="px-3 py-2">Nama Mata Pelajaran</th>
-            <th class="px-3 py-2 w-28 text-right">Aksi</th>
+            <th class="px-2 py-2 w-16 text-center">Urutan</th>
+            <th class="px-2 py-2 w-24">Kode</th>
+            <th class="px-2 py-2">Nama Mata Pelajaran</th>
+            <th class="px-2 py-2 w-28 text-right">Aksi</th>
           </tr>
         </thead>
         <tbody id="mapel-manager-tbody"></tbody>
@@ -247,40 +243,76 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL TAMBAH SISWA -->
+<!-- MODAL TAMBAH SISWA (LENGKAP STANDAR BUKU INDUK v2.6) -->
 <div id="modal-add" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
+  <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
     <div class="flex justify-between items-center mb-4">
       <h3 class="text-lg font-bold text-slate-900">Tambah Register Siswa Baru</h3>
       <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
     </div>
-    <form onsubmit="handleSaveStudent(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-      <div><label class="block font-medium mb-1">Angkatan (Tahun Masuk)</label><input name="angkatan" value="2026" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">NIS</label><input name="nis" required placeholder="Contoh: 26001" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">NISN (10 Digit)</label><input name="nisn" maxlength="10" required placeholder="0012345678" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">NIK (16 Digit)</label><input name="nik" maxlength="16" required placeholder="321208xxxxxxxxxx" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div class="sm:col-span-2"><label class="block font-medium mb-1">Nama Lengkap Siswa</label><input name="nama" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Jenis Kelamin</label><select name="jk" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option value="L">Laki-laki (L)</option><option value="P">Perempuan (P)</option></select></div>
-      <div><label class="block font-medium mb-1">Agama</label><select name="agama" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option>Islam</option><option>Kristen</option><option>Katolik</option><option>Hindu</option><option>Buddha</option><option>Konghucu</option></select></div>
-      <div><label class="block font-medium mb-1">Tempat Lahir</label><input name="tempat_lahir" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Tanggal Lahir</label><input name="tanggal_lahir" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div class="sm:col-span-2"><label class="block font-medium mb-1">Alamat Lengkap</label><input name="alamat" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Nama Ayah</label><input name="nama_ayah" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Nama Ibu Kandung</label><input name="nama_ibu" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">No. Telepon / WA Orang Tua</label><input name="telepon" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Asal TK / PAUD / Sekolah</label><input name="asal_sekolah" placeholder="Misal: TK Global Mandiri" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div class="sm:col-span-2 space-y-2">
-        <label class="block font-medium">Pas Foto 3&times;4 (Opsional — Upload Langsung atau Tempel URL Drive)</label>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input id="add-foto-url" name="foto_url" placeholder="https://drive.google.com/file/d/..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2">
-          <label class="cursor-pointer px-3 py-2 text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 rounded-lg text-center whitespace-nowrap flex items-center justify-center">
-            Upload Foto
-            <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, 'add-foto-url', 'add-foto-status')">
-          </label>
-        </div>
-        <p id="add-foto-status" class="text-[11px] text-slate-500"></p>
+    <form onsubmit="handleSaveStudent(event)" class="space-y-4 text-sm">
+      <div class="text-xs font-bold uppercase text-indigo-900 border-b border-indigo-100 pb-1">A. Identitas Pokok Peserta Didik</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="block font-medium mb-1">Angkatan</label><input name="angkatan" value="2026" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">NIS</label><input name="nis" required placeholder="26001" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">NISN (10 Digit)</label><input name="nisn" maxlength="10" required placeholder="0012345678" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">NIK (16 Digit)</label><input name="nik" maxlength="16" required placeholder="321208xxxxxxxxxx" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div class="sm:col-span-2"><label class="block font-medium mb-1">Nama Lengkap Siswa</label><input name="nama" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Jenis Kelamin</label><select name="jk" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option value="L">Laki-laki (L)</option><option value="P">Perempuan (P)</option></select></div>
+        <div><label class="block font-medium mb-1">Tempat Lahir</label><input name="tempat_lahir" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Tanggal Lahir</label><input name="tanggal_lahir" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Agama</label><select name="agama" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option>Islam</option><option>Kristen</option><option>Katolik</option><option>Hindu</option><option>Buddha</option><option>Konghucu</option></select></div>
+        <div><label class="block font-medium mb-1">Anak Ke-</label><input name="anak_ke" type="number" min="1" placeholder="1" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Jml. Saudara Kandung</label><input name="jml_saudara" type="number" min="0" placeholder="0" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Kewarganegaraan</label><input name="kewarganegaraan" value="WNI" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Bahasa di Rumah</label><input name="bahasa_rumah" placeholder="Indonesia / Sunda / Jawa" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Status Yatim/Piatu</label><select name="status_anak" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option value="Lengkap">Lengkap</option><option value="Yatim">Yatim</option><option value="Piatu">Piatu</option><option value="Yatim Piatu">Yatim Piatu</option></select></div>
+        <div class="sm:col-span-3"><label class="block font-medium mb-1">Alamat Lengkap</label><input name="alamat" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
       </div>
-      <div class="sm:col-span-2 flex justify-end gap-2 mt-2">
+
+      <div class="text-xs font-bold uppercase text-indigo-900 border-b border-indigo-100 pb-1">B. Data Kesehatan / Jasmani</div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div><label class="block font-medium mb-1">Gol. Darah</label><select name="gol_darah" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option value="">-</option><option>A</option><option>B</option><option>AB</option><option>O</option></select></div>
+        <div><label class="block font-medium mb-1">Tinggi (cm)</label><input name="tinggi_badan" placeholder="115" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Berat (kg)</label><input name="berat_badan" placeholder="22" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Riwayat Penyakit</label><input name="riwayat_penyakit" placeholder="Tidak ada" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+      </div>
+
+      <div class="text-xs font-bold uppercase text-indigo-900 border-b border-indigo-100 pb-1">C. Keterangan Orang Tua / Wali</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="block font-medium mb-1">Nama Ayah</label><input name="nama_ayah" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pendidikan Ayah</label><input name="pend_ayah" placeholder="SMA / S1" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pekerjaan Ayah</label><input name="pekerjaan_ayah" placeholder="Wiraswasta" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Penghasilan Ayah</label><input name="penghasilan_ayah" placeholder="Rp 2jt - 5jt" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Nama Ibu Kandung</label><input name="nama_ibu" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pendidikan Ibu</label><input name="pend_ibu" placeholder="SMA / S1" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pekerjaan Ibu</label><input name="pekerjaan_ibu" placeholder="IRT / Guru" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Penghasilan Ibu</label><input name="penghasilan_ibu" placeholder="-" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">No. Telepon / WA</label><input name="telepon" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Nama Wali (Opsional)</label><input name="nama_wali" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pekerjaan Wali</label><input name="pekerjaan_wali" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Alamat Wali</label><input name="alamat_wali" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+      </div>
+
+      <div class="text-xs font-bold uppercase text-indigo-900 border-b border-indigo-100 pb-1">D. Pendidikan Sebelumnya, Tanggal Masuk &amp; Foto</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="block font-medium mb-1">Asal TK / PAUD / Sekolah</label><input name="asal_sekolah" placeholder="TK Global Mandiri" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Tanggal Masuk / Diterima</label><input name="tgl_masuk" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Diterima di Kelas</label><input name="diterima_kelas" value="1" placeholder="1" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div class="sm:col-span-3 space-y-1">
+          <label class="block font-medium">Pas Foto 3&times;4 (Opsional — Upload Langsung atau Tempel URL Drive)</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="add-foto-url" name="foto_url" placeholder="https://drive.google.com/file/d/..." class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5">
+            <label class="cursor-pointer px-3 py-1.5 text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 rounded-lg text-center whitespace-nowrap flex items-center justify-center">
+              Upload Foto
+              <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, 'add-foto-url', 'add-foto-status')">
+            </label>
+          </div>
+          <p id="add-foto-status" class="text-[11px] text-slate-500"></p>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeAddModal()" class="px-4 py-2 border border-slate-300 rounded-lg">Batal</button>
         <button type="submit" class="px-4 py-2 bg-indigo-900 text-white rounded-lg font-medium">Simpan Data</button>
       </div>
@@ -288,51 +320,86 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL EDIT, MUTASI & PINDAH ANGKATAN SISWA -->
+<!-- MODAL EDIT, MUTASI & PINDAH ANGKATAN SISWA (LENGKAP STANDAR v2.6) -->
 <div id="modal-edit" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
+  <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
     <div class="flex justify-between items-center mb-4">
       <h3 class="text-lg font-bold text-slate-900">Edit Data, Mutasi &amp; Pindah Angkatan</h3>
       <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
     </div>
-    <form id="form-edit-student" onsubmit="handleUpdateStudent(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+    <form id="form-edit-student" onsubmit="handleUpdateStudent(event)" class="space-y-4 text-sm">
       <input type="hidden" name="nisn_lama">
-      <div>
-        <label class="block font-medium mb-1">Angkatan Saat Ini</label>
-        <div class="flex gap-2">
-          <input name="angkatan" readonly class="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2">
-          <button type="button" onclick="openMoveAngkatanPrompt()" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 rounded-lg whitespace-nowrap">
-            Pindah Angkatan
-          </button>
+      <div class="text-xs font-bold uppercase text-indigo-900 border-b border-indigo-100 pb-1">A. Status &amp; Identitas Pokok</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block font-medium mb-1">Angkatan Saat Ini</label>
+          <div class="flex gap-1.5">
+            <input name="angkatan" readonly class="w-full bg-slate-100 border border-slate-300 rounded-lg px-2.5 py-1.5">
+            <button type="button" onclick="openMoveAngkatanPrompt()" class="px-2 py-1 text-[11px] font-medium bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 rounded-lg whitespace-nowrap">Pindah</button>
+          </div>
+        </div>
+        <div><label class="block font-medium mb-1">Status Siswa</label><select name="status" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option value="Aktif">Aktif</option><option value="Lulus">Lulus</option><option value="Mutasi Keluar">Mutasi Keluar</option></select></div>
+        <div><label class="block font-medium mb-1">Tanggal Keluar / Tamat</label><input name="tgl_keluar" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">NIS</label><input name="nis" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">NISN (10 Digit)</label><input name="nisn" maxlength="10" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">NIK (16 Digit)</label><input name="nik" maxlength="16" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div class="sm:col-span-2"><label class="block font-medium mb-1">Nama Lengkap Siswa</label><input name="nama" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Jenis Kelamin</label><select name="jk" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option value="L">Laki-laki (L)</option><option value="P">Perempuan (P)</option></select></div>
+        <div><label class="block font-medium mb-1">Tempat Lahir</label><input name="tempat_lahir" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Tanggal Lahir</label><input name="tanggal_lahir" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Agama</label><select name="agama" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option>Islam</option><option>Kristen</option><option>Katolik</option><option>Hindu</option><option>Buddha</option><option>Konghucu</option></select></div>
+        <div><label class="block font-medium mb-1">Anak Ke-</label><input name="anak_ke" type="number" min="1" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Jml. Saudara Kandung</label><input name="jml_saudara" type="number" min="0" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Kewarganegaraan</label><input name="kewarganegaraan" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Bahasa di Rumah</label><input name="bahasa_rumah" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Status Yatim/Piatu</label><select name="status_anak" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option value="Lengkap">Lengkap</option><option value="Yatim">Yatim</option><option value="Piatu">Piatu</option><option value="Yatim Piatu">Yatim Piatu</option></select></div>
+        <div class="sm:col-span-3"><label class="block font-medium mb-1">Alamat Lengkap</label><input name="alamat" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+      </div>
+
+      <div class="text-xs font-bold uppercase text-indigo-900 border-b border-indigo-100 pb-1">B. Data Kesehatan / Jasmani</div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div><label class="block font-medium mb-1">Gol. Darah</label><select name="gol_darah" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white"><option value="">-</option><option>A</option><option>B</option><option>AB</option><option>O</option></select></div>
+        <div><label class="block font-medium mb-1">Tinggi (cm)</label><input name="tinggi_badan" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Berat (kg)</label><input name="berat_badan" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Riwayat Penyakit</label><input name="riwayat_penyakit" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+      </div>
+
+      <div class="text-xs font-bold uppercase text-indigo-900 border-b border-indigo-100 pb-1">C. Keterangan Orang Tua / Wali</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="block font-medium mb-1">Nama Ayah</label><input name="nama_ayah" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pendidikan Ayah</label><input name="pend_ayah" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pekerjaan Ayah</label><input name="pekerjaan_ayah" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Penghasilan Ayah</label><input name="penghasilan_ayah" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Nama Ibu Kandung</label><input name="nama_ibu" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pendidikan Ibu</label><input name="pend_ibu" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pekerjaan Ibu</label><input name="pekerjaan_ibu" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Penghasilan Ibu</label><input name="penghasilan_ibu" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">No. Telepon / WA</label><input name="telepon" required class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Nama Wali (Opsional)</label><input name="nama_wali" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Pekerjaan Wali</label><input name="pekerjaan_wali" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Alamat Wali</label><input name="alamat_wali" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+      </div>
+
+      <div class="text-xs font-bold uppercase text-indigo-900 border-b border-indigo-100 pb-1">D. Pendidikan Sebelumnya, Mutasi &amp; Foto</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="block font-medium mb-1">Asal Sekolah / TK</label><input name="asal_sekolah" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Tanggal Masuk / Diterima</label><input name="tgl_masuk" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div><label class="block font-medium mb-1">Diterima di Kelas</label><input name="diterima_kelas" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div class="sm:col-span-3"><label class="block font-medium mb-1">Catatan Mutasi / No. Ijazah / Keterangan</label><input name="catatan_mutasi" placeholder="Pindah ke SD ... / No. Ijazah" class="w-full border border-slate-300 rounded-lg px-3 py-1.5"></div>
+        <div class="sm:col-span-3 space-y-1">
+          <label class="block font-medium">Pas Foto 3&times;4 (Upload Langsung atau Tempel URL Drive)</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="edit-foto-url" name="foto_url" placeholder="https://drive.google.com/file/d/..." class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5">
+            <label class="cursor-pointer px-3 py-1.5 text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 rounded-lg text-center whitespace-nowrap flex items-center justify-center">
+              Upload Foto
+              <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, 'edit-foto-url', 'edit-foto-status')">
+            </label>
+          </div>
+          <p id="edit-foto-status" class="text-[11px] text-slate-500"></p>
         </div>
       </div>
-      <div><label class="block font-medium mb-1">Status Siswa</label><select name="status" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option value="Aktif">Aktif</option><option value="Lulus">Lulus</option><option value="Mutasi Keluar">Mutasi Keluar</option></select></div>
-      <div><label class="block font-medium mb-1">NIS</label><input name="nis" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">NISN (10 Digit)</label><input name="nisn" maxlength="10" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">NIK (16 Digit)</label><input name="nik" maxlength="16" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Jenis Kelamin</label><select name="jk" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option value="L">Laki-laki (L)</option><option value="P">Perempuan (P)</option></select></div>
-      <div class="sm:col-span-2"><label class="block font-medium mb-1">Nama Lengkap Siswa</label><input name="nama" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Tempat Lahir</label><input name="tempat_lahir" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Tanggal Lahir</label><input name="tanggal_lahir" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Agama</label><select name="agama" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option>Islam</option><option>Kristen</option><option>Katolik</option><option>Hindu</option><option>Buddha</option><option>Konghucu</option></select></div>
-      <div><label class="block font-medium mb-1">Asal Sekolah / TK</label><input name="asal_sekolah" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div class="sm:col-span-2"><label class="block font-medium mb-1">Alamat Lengkap</label><input name="alamat" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Nama Ayah</label><input name="nama_ayah" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Nama Ibu Kandung</label><input name="nama_ibu" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">No. Telepon / WA</label><input name="telepon" required class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div><label class="block font-medium mb-1">Catatan Mutasi / No. Ijazah</label><input name="catatan_mutasi" placeholder="Pindah ke SD ... / No. Ijazah" class="w-full border border-slate-300 rounded-lg px-3 py-2"></div>
-      <div class="sm:col-span-2 space-y-2">
-        <label class="block font-medium">Pas Foto 3&times;4 (Upload Langsung atau Tempel URL Drive)</label>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input id="edit-foto-url" name="foto_url" placeholder="https://drive.google.com/file/d/..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2">
-          <label class="cursor-pointer px-3 py-2 text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 rounded-lg text-center whitespace-nowrap flex items-center justify-center">
-            Upload Foto
-            <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, 'edit-foto-url', 'edit-foto-status')">
-          </label>
-        </div>
-        <p id="edit-foto-status" class="text-[11px] text-slate-500"></p>
-      </div>
-      <div class="sm:col-span-2 flex justify-end gap-2 mt-2">
+
+      <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeEditModal()" class="px-4 py-2 border border-slate-300 rounded-lg">Batal</button>
         <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-medium">Simpan Perubahan</button>
       </div>
@@ -340,12 +407,12 @@ title: Dashboard
   </div>
 </div>
 
-<!-- MODAL INPUT NILAI RAPOR, KEHADIRAN & PRESTASI PER SEMESTER -->
+<!-- MODAL INPUT NILAI RAPOR, KEHADIRAN, PRESTASI & KENAIKAN KELAS PER SEMESTER -->
 <div id="modal-nilai" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
     <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-3">
       <div>
-        <h3 class="text-lg font-bold text-slate-900">Nilai Rapor, Kehadiran &amp; Prestasi (Per Semester)</h3>
+        <h3 class="text-lg font-bold text-slate-900">Nilai, Kehadiran, Prestasi &amp; Kenaikan Kelas</h3>
         <p id="nilai-student-name" class="text-xs text-slate-500"></p>
       </div>
       <div class="flex items-center gap-2">
@@ -385,9 +452,22 @@ title: Dashboard
           <tbody id="absen-tbody"></tbody>
         </table>
       </div>
+      <div class="overflow-x-auto border border-slate-200 rounded-lg">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-50 text-[11px] uppercase text-slate-600">
+            <tr>
+              <th class="px-2 py-2">Keputusan Naik Kelas / Lulus (Akhir Tahun)</th>
+              <th class="px-1 py-2 text-center">Kls 1</th><th class="px-1 py-2 text-center">Kls 2</th>
+              <th class="px-1 py-2 text-center">Kls 3</th><th class="px-1 py-2 text-center">Kls 4</th>
+              <th class="px-1 py-2 text-center">Kls 5</th><th class="px-1 py-2 text-center">Kls 6</th>
+            </tr>
+          </thead>
+          <tbody id="kenaikan-tbody"></tbody>
+        </table>
+      </div>
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Prestasi / Penghargaan / Ekstrakurikuler (<span id="lbl-sem-aktif-3">Semester 1</span>)</label>
-        <textarea id="prestasi-input" rows="3" placeholder="Contoh: Juara 1 Lomba Matematika Kecamatan (2025), Pramuka Siaga Garuda" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"></textarea>
+        <textarea id="prestasi-input" rows="2" placeholder="Contoh: Juara 1 Lomba Matematika Kecamatan (2025), Pramuka Siaga Garuda" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"></textarea>
       </div>
       <div class="flex flex-wrap justify-between items-center gap-2">
         <span class="text-[11px] text-slate-500">Perpindahan tab semester otomatis menyimpan sementara; klik <strong>Simpan Semua</strong> untuk menyimpan ke server.</span>
